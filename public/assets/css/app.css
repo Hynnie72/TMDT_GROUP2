@@ -1,0 +1,54 @@
+/* PawHome custom styles (bổ trợ Tailwind CDN) */
+[x-cloak] {
+  display: none !important;
+}
+
+html {
+  scroll-behavior: smooth;
+  font-family: 'Be Vietnam Pro', system-ui, -apple-system, sans-serif;
+}
+
+.font-display {
+  font-family: 'Nunito', 'Be Vietnam Pro', system-ui, sans-serif;
+}
+
+/* Nền chấm dấu chân mờ tinh tế cho banner/footer */
+.paw-pattern {
+  background-image: radial-gradient(rgba(249, 115, 22, 0.08) 1.5px, transparent 1.5px);
+  background-size: 22px 22px;
+}
+
+/* Khung chờ mờ (Skeleton loading) */
+@keyframes paw-shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+
+.skeleton {
+  background: linear-gradient(90deg, #f5efe6 25%, #fdfaf5 50%, #f5efe6 75%);
+  background-size: 200% 100%;
+  animation: paw-shimmer 1.4s ease-in-out infinite;
+}
+
+/* Ẩn thanh cuộn ngang cho hàng chip/tab trên mobile */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* SweetAlert2 bo tròn hợp tông PawHome */
+.swal2-popup {
+  border-radius: 1.5rem !important;
+  font-family: 'Be Vietnam Pro', system-ui, sans-serif !important;
+}
+.swal2-confirm {
+  border-radius: 9999px !important;
+  font-weight: 600 !important;
+}
+.swal2-cancel {
+  border-radius: 9999px !important;
+  font-weight: 600 !important;
+}
