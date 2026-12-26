@@ -1,0 +1,4 @@
+-- TV5: chỉ tạo bảng riêng, không sửa bảng của thành viên khác
+CREATE TABLE IF NOT EXISTS inventory (variant_id INT UNSIGNED PRIMARY KEY, on_hand INT NOT NULL DEFAULT 0, held INT NOT NULL DEFAULT 0) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS order_fulfillment (order_id INT UNSIGNED PRIMARY KEY, stock_state ENUM('none','held','deducted') NOT NULL DEFAULT 'none', tracking_code VARCHAR(64) NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS stock_receipts (id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, variant_id INT UNSIGNED NOT NULL, quantity INT UNSIGNED NOT NULL, unit_cost DECIMAL(12,0) NOT NULL DEFAULT 0, supplier VARCHAR(150) NOT NULL, created_by INT UNSIGNED NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
