@@ -1,24 +1,15 @@
 <?php
+
 /**
- * Helper nội bộ: lấy kết nối PDO từ khung MVC của TV1.
- * TODO: Thay phần bên dưới bằng hàm kết nối DB thực tế của TV1 (vd: return db(); hoặc Database::connect();)
+ * Lấy kết nối PDO dùng chung từ khung MVC của hệ thống.
  */
 function thanhtoan_db(): PDO
 {
-    if (function_exists('db')) {
-        return db();
-    }
-
-    global $pdo;
-    if ($pdo instanceof PDO) {
-        return $pdo;
-    }
-
-    throw new RuntimeException('Chưa cấu hình kết nối PDO cho module thanhtoan.');
+    return Database::get();
 }
 
 /**
- * Helper nội bộ: đảm bảo session đã bật và trả về user_id (nếu đã đăng nhập) + session_id.
+ * Đảm bảo session đã bật và trả về user_id (nếu đã đăng nhập) + session_id.
  */
 function thanhtoan_cart_owner(): array
 {
@@ -42,11 +33,24 @@ function create_order(array $data): int
         return 0;
     }
 
-    $pdo = thanhtoan_db();
-    $owner = thanhtoan_cart_owner();
-    $userId = isset($data['user_id']) ? (int) $data['user_id'] : $owner['user_id'];
+    $pdo = null;
 
     try {
+        $pdo = thanhtoan_db();
+        $owner = thanhtoan_cart_owner();
+        $userId = isset($data['user_id']) ? (int) $data['user_id'] : $owner['user_id'];
+        $idempotencyKey = !empty($data['idempotency_key']) ? trim((string) $data['idempotency_key']) : null;
+
+        // 0. Nếu có idempotency_key đã tồn tại thì trả về id đơn cũ để tránh tạo trùng
+        if ($idempotencyKey !== null) {
+            $stmtExist = $pdo->prepare("SELECT id FROM orders WHERE idempotency_key = :key LIMIT 1");
+            $stmtExist->execute([':key' => $idempotencyKey]);
+            $existingId = $stmtExist->fetchColumn();
+            if ($existingId !== false) {
+                return (int) $existingId;
+            }
+        }
+
         $pdo->beginTransaction();
 
         // 1. Tính tạm tính từ danh sách sản phẩm
@@ -58,6 +62,11 @@ function create_order(array $data): int
         }
 
         $shippingFee = max(0, (float) ($data['shipping_fee'] ?? 0));
+        $pointsUsed = max(0, (int) ($data['points_used'] ?? 0));
+        $pointsDiscount = max(0, (float) ($data['points_discount'] ?? 0));
+        $referralCode = !empty($data['referral_code']) ? trim((string) $data['referral_code']) : null;
+        $referralDiscount = max(0, (float) ($data['referral_discount'] ?? 0));
+
         $couponId = null;
         $couponCode = null;
         $discountAmount = 0;
@@ -76,75 +85,149 @@ function create_order(array $data): int
             $coupon = $stmtCoupon->fetch(PDO::FETCH_ASSOC);
 
             if ($coupon && $subtotal >= (float) $coupon['min_order_value']) {
-                $couponId = (int) $coupon['id'];
-                $couponCode = $coupon['code'];
+                $canUseCoupon = true;
 
-                if ($coupon['discount_type'] === 'percent') {
-                    $discountAmount = round($subtotal * ((float) $coupon['discount_value'] / 100));
-                    if ($coupon['max_discount'] !== null) {
-                        $discountAmount = min($discountAmount, (float) $coupon['max_discount']);
+                // Kiểm tra điều kiện đơn đầu tiên (is_welcome)
+                if ((int) $coupon['is_welcome'] === 1) {
+                    if ($userId === null) {
+                        $canUseCoupon = false;
+                    } else {
+                        $stmtFirst = $pdo->prepare(
+                            "SELECT COUNT(*) FROM orders
+                             WHERE user_id = :uid AND order_status != 'cancelled'"
+                        );
+                        $stmtFirst->execute([':uid' => $userId]);
+                        if ((int) $stmtFirst->fetchColumn() > 0) {
+                            $canUseCoupon = false;
+                        }
                     }
-                } else {
-                    $discountAmount = (float) $coupon['discount_value'];
                 }
 
-                $discountAmount = min($discountAmount, $subtotal);
+                // Kiểm tra giới hạn lượt dùng mỗi user (per_user_limit)
+                if ($canUseCoupon && $coupon['per_user_limit'] !== null && $userId !== null) {
+                    $stmtUsage = $pdo->prepare(
+                        "SELECT COUNT(*) FROM coupon_usages
+                         WHERE coupon_id = :cid AND user_id = :uid"
+                    );
+                    $stmtUsage->execute([
+                        ':cid' => (int) $coupon['id'],
+                        ':uid' => $userId,
+                    ]);
+                    if ((int) $stmtUsage->fetchColumn() >= (int) $coupon['per_user_limit']) {
+                        $canUseCoupon = false;
+                    }
+                }
 
-                // Tăng lượt sử dụng mã
-                $pdo->prepare("UPDATE coupons SET used_count = used_count + 1 WHERE id = :id")
-                    ->execute([':id' => $couponId]);
+                if ($canUseCoupon) {
+                    $couponId = (int) $coupon['id'];
+                    $couponCode = $coupon['code'];
+
+                    if ($coupon['discount_type'] === 'percent') {
+                        $discountAmount = round($subtotal * ((float) $coupon['discount_value'] / 100));
+                        if ($coupon['max_discount'] !== null) {
+                            $discountAmount = min($discountAmount, (float) $coupon['max_discount']);
+                        }
+                    } else {
+                        $discountAmount = (float) $coupon['discount_value'];
+                    }
+
+                    $discountAmount = min($discountAmount, $subtotal);
+
+                    $pdo->prepare("UPDATE coupons SET used_count = used_count + 1 WHERE id = :id")
+                        ->execute([':id' => $couponId]);
+                }
             }
         }
 
-        $totalAmount = max(0, $subtotal + $shippingFee - $discountAmount);
+        $totalDiscount = $discountAmount + $pointsDiscount + $referralDiscount;
+        $totalAmount = max(0, $subtotal + $shippingFee - $totalDiscount);
+
         $orderCode = 'ORD' . date('YmdHis') . random_int(100, 999);
         $paymentMethod = in_array($data['payment_method'] ?? 'cod', ['cod', 'vnpay'], true)
             ? $data['payment_method']
             : 'cod';
+        $paymentExpiresAt = $data['payment_expires_at']
+            ?? ($paymentMethod === 'vnpay' ? date('Y-m-d H:i:s', strtotime('+15 minutes')) : null);
 
         // 3. Lưu bảng orders
         $stmtOrder = $pdo->prepare(
             "INSERT INTO orders (
-                order_code, user_id, recipient_name, recipient_phone, shipping_address, note,
-                subtotal, shipping_fee, coupon_id, coupon_code, discount_amount, total_amount,
-                payment_method, payment_status, order_status
+                order_code, idempotency_key, user_id,
+                recipient_name, recipient_phone, district, shipping_address, note,
+                subtotal, shipping_fee,
+                coupon_id, coupon_code, discount_amount,
+                points_used, points_discount, referral_code, referral_discount,
+                total_amount,
+                subscription_id, order_source, created_by,
+                payment_method, payment_status, payment_expires_at, order_status
             ) VALUES (
-                :order_code, :user_id, :recipient_name, :recipient_phone, :shipping_address, :note,
-                :subtotal, :shipping_fee, :coupon_id, :coupon_code, :discount_amount, :total_amount,
-                :payment_method, 'unpaid', 'pending'
+                :order_code, :idempotency_key, :user_id,
+                :recipient_name, :recipient_phone, :district, :shipping_address, :note,
+                :subtotal, :shipping_fee,
+                :coupon_id, :coupon_code, :discount_amount,
+                :points_used, :points_discount, :referral_code, :referral_discount,
+                :total_amount,
+                :subscription_id, :order_source, :created_by,
+                :payment_method, 'unpaid', :payment_expires_at, 'pending'
             )"
         );
 
         $stmtOrder->execute([
-            ':order_code'       => $orderCode,
-            ':user_id'          => $userId,
-            ':recipient_name'   => trim((string) ($data['recipient_name'] ?? '')),
-            ':recipient_phone'  => trim((string) ($data['recipient_phone'] ?? '')),
-            ':shipping_address' => trim((string) ($data['shipping_address'] ?? '')),
-            ':note'             => $data['note'] ?? null,
-            ':subtotal'         => $subtotal,
-            ':shipping_fee'     => $shippingFee,
-            ':coupon_id'        => $couponId,
-            ':coupon_code'      => $couponCode,
-            ':discount_amount'  => $discountAmount,
-            ':total_amount'     => $totalAmount,
-            ':payment_method'   => $paymentMethod,
+            ':order_code'         => $orderCode,
+            ':idempotency_key'    => $idempotencyKey,
+            ':user_id'            => $userId,
+            ':recipient_name'     => trim((string) ($data['recipient_name'] ?? '')),
+            ':recipient_phone'    => trim((string) ($data['recipient_phone'] ?? '')),
+            ':district'           => !empty($data['district']) ? trim((string) $data['district']) : null,
+            ':shipping_address'   => trim((string) ($data['shipping_address'] ?? '')),
+            ':note'               => $data['note'] ?? null,
+            ':subtotal'           => $subtotal,
+            ':shipping_fee'       => $shippingFee,
+            ':coupon_id'          => $couponId,
+            ':coupon_code'        => $couponCode,
+            ':discount_amount'    => $discountAmount,
+            ':points_used'        => $pointsUsed,
+            ':points_discount'    => $pointsDiscount,
+            ':referral_code'      => $referralCode,
+            ':referral_discount'  => $referralDiscount,
+            ':total_amount'       => $totalAmount,
+            ':subscription_id'    => isset($data['subscription_id']) ? (int) $data['subscription_id'] : null,
+            ':order_source'       => trim((string) ($data['order_source'] ?? 'web')),
+            ':created_by'         => isset($data['created_by']) ? (int) $data['created_by'] : $userId,
+            ':payment_method'     => $paymentMethod,
+            ':payment_expires_at' => $paymentExpiresAt,
         ]);
 
         $orderId = (int) $pdo->lastInsertId();
 
-        // 4. Lưu chi tiết đơn hàng vào order_items
+        // 4. Ghi nhận lịch sử dùng mã vào coupon_usages (nếu có áp mã)
+        if ($couponId !== null) {
+            $pdo->prepare(
+                "INSERT INTO coupon_usages (coupon_id, user_id, order_id, discount_amount)
+                 VALUES (:cid, :uid, :oid, :discount)"
+            )->execute([
+                ':cid'      => $couponId,
+                ':uid'      => $userId,
+                ':oid'      => $orderId,
+                ':discount' => $discountAmount,
+            ]);
+        }
+
+        // 5. Lưu chi tiết đơn hàng vào order_items (kèm cost_price)
         $stmtItem = $pdo->prepare(
             "INSERT INTO order_items (
-                order_id, product_id, variant_id, product_name, variant_label, unit_price, quantity, line_total
+                order_id, product_id, variant_id, product_name, variant_label,
+                unit_price, cost_price, quantity, line_total
             ) VALUES (
-                :order_id, :product_id, :variant_id, :product_name, :variant_label, :unit_price, :quantity, :line_total
+                :order_id, :product_id, :variant_id, :product_name, :variant_label,
+                :unit_price, :cost_price, :quantity, :line_total
             )"
         );
 
         foreach ($items as $item) {
             $qty = max(1, (int) ($item['quantity'] ?? 1));
             $unitPrice = max(0, (float) ($item['unit_price'] ?? 0));
+            $costPrice = max(0, (float) ($item['cost_price'] ?? 0));
 
             $stmtItem->execute([
                 ':order_id'      => $orderId,
@@ -153,12 +236,13 @@ function create_order(array $data): int
                 ':product_name'  => (string) ($item['product_name'] ?? 'Sản phẩm'),
                 ':variant_label' => $item['variant_label'] ?? null,
                 ':unit_price'    => $unitPrice,
+                ':cost_price'    => $costPrice,
                 ':quantity'      => $qty,
                 ':line_total'    => $unitPrice * $qty,
             ]);
         }
 
-        // 5. Xóa giỏ hàng sau khi đặt thành công (nếu đặt từ giỏ hàng)
+        // 6. Xóa giỏ hàng sau khi đặt thành công (nếu đặt từ giỏ hàng)
         if (!empty($data['clear_cart'])) {
             if ($userId !== null) {
                 $pdo->prepare("DELETE FROM cart_items WHERE user_id = :uid")->execute([':uid' => $userId]);
@@ -170,9 +254,10 @@ function create_order(array $data): int
         $pdo->commit();
         return $orderId;
     } catch (Throwable $e) {
-        if ($pdo->inTransaction()) {
+        if ($pdo instanceof PDO && $pdo->inTransaction()) {
             $pdo->rollBack();
         }
+        error_log($e->getMessage());
         return 0;
     }
 }
@@ -194,6 +279,7 @@ function cart_count(): int
 
         return (int) $stmt->fetchColumn();
     } catch (Throwable $e) {
+        error_log($e->getMessage());
         return 0;
     }
 }
@@ -233,6 +319,7 @@ function add_to_cart(int $variantId, int $qty = 1): bool
             ':qty' => $qty,
         ]);
     } catch (Throwable $e) {
+        error_log($e->getMessage());
         return false;
     }
 }
