@@ -68,12 +68,12 @@ CREATE TABLE IF NOT EXISTS orders (
     total_amount DECIMAL(12, 0) NOT NULL DEFAULT 0 COMMENT 'Tổng tiền khách phải trả',
 
     subscription_id INT UNSIGNED DEFAULT NULL COMMENT 'Khóa ngoại logic tới đơn giao định kỳ (nếu có)',
-    order_source VARCHAR(30) NOT NULL DEFAULT 'web' COMMENT 'Nguồn đơn: web, admin, pos, subscription',
+    order_source VARCHAR(30) NOT NULL DEFAULT 'web' COMMENT 'Nguồn đơn: web, staff, subscription',
     created_by INT UNSIGNED DEFAULT NULL COMMENT 'user_id nhân viên/người tạo đơn',
 
     payment_method ENUM('cod', 'vnpay') NOT NULL DEFAULT 'cod',
     payment_status ENUM('unpaid', 'paid', 'failed', 'refunded') NOT NULL DEFAULT 'unpaid',
-    payment_expires_at DATETIME DEFAULT NULL COMMENT 'Hạn thanh toán online (VD: VNPay 15 phút)',
+    payment_expires_at DATETIME DEFAULT NULL COMMENT 'Hạn thanh toán online (VD: VNPay 30 phút tự hủy)',
     order_status ENUM(
         'pending',
         'confirmed',
@@ -94,6 +94,7 @@ CREATE TABLE IF NOT EXISTS orders (
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
 
     INDEX idx_orders_user (user_id),
+    INDEX idx_orders_phone (recipient_phone),
     INDEX idx_orders_status (order_status, payment_status),
     INDEX idx_orders_created (created_at),
     INDEX idx_orders_district (district),
@@ -153,7 +154,7 @@ CREATE TABLE IF NOT EXISTS payment_transactions (
     amount DECIMAL(12, 0) NOT NULL,
     bank_code VARCHAR(30) DEFAULT NULL COMMENT 'vnp_BankCode',
     response_code VARCHAR(20) DEFAULT NULL COMMENT 'vnp_ResponseCode (00 = thành công)',
-    status ENUM('pending', 'success', 'failed') NOT NULL DEFAULT 'pending',
+    status ENUM('pending', 'success', 'failed', 'refunded') NOT NULL DEFAULT 'pending',
     raw_response TEXT DEFAULT NULL COMMENT 'Lưu JSON phản hồi từ VNPay để tra soát',
     paid_at DATETIME DEFAULT NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
