@@ -9,11 +9,11 @@ function thanhtoan_db(): PDO
 }
 
 /**
- * Đảm bảo session đã bật và trả về user_id (nếu đã đăng nhập) + session_id.
+ * Đảm bảo session đã bật (trừ môi trường CLI) và trả về user_id + session_id.
  */
 function thanhtoan_cart_owner(): array
 {
-    if (session_status() === PHP_SESSION_NONE) {
+    if (!is_cli() && session_status() === PHP_SESSION_NONE) {
         session_start();
     }
 
@@ -21,7 +21,7 @@ function thanhtoan_cart_owner(): array
 
     return [
         'user_id'    => $userId !== null ? (int) $userId : null,
-        'session_id' => session_id(),
+        'session_id' => !is_cli() ? session_id() : '',
     ];
 }
 
@@ -34,6 +34,7 @@ function create_order(array $data): int
     }
 
     $pdo = null;
+    $startedTx = false;
 
     try {
         $pdo = thanhtoan_db();
@@ -51,7 +52,11 @@ function create_order(array $data): int
             }
         }
 
-        $pdo->beginTransaction();
+        // Chỉ mở transaction mới nếu bên gọi chưa mở sẵn
+        $startedTx = !$pdo->inTransaction();
+        if ($startedTx) {
+            $pdo->beginTransaction();
+        }
 
         // 1. Tính tạm tính từ danh sách sản phẩm
         $subtotal = 0;
@@ -72,6 +77,7 @@ function create_order(array $data): int
         $discountAmount = 0;
 
         // 2. Kiểm tra và áp dụng mã giảm giá (nếu có)
+        // TODO (Tuần 2): Chặn không cho dùng chung coupon_code với referral_code (chỉ chọn 1 trong 2)
         if (!empty($data['coupon_code'])) {
             $stmtCoupon = $pdo->prepare(
                 "SELECT * FROM coupons
@@ -147,9 +153,9 @@ function create_order(array $data): int
             ? $data['payment_method']
             : 'cod';
         $paymentExpiresAt = $data['payment_expires_at']
-            ?? ($paymentMethod === 'vnpay' ? date('Y-m-d H:i:s', strtotime('+15 minutes')) : null);
+            ?? ($paymentMethod === 'vnpay' ? date('Y-m-d H:i:s', strtotime('+30 minutes')) : null);
 
-        // 3. Lưu bảng orders
+        // 3. Lưu bảng orders (order_source thống nhất với TV5: web / staff / subscription)
         $stmtOrder = $pdo->prepare(
             "INSERT INTO orders (
                 order_code, idempotency_key, user_id,
@@ -245,16 +251,21 @@ function create_order(array $data): int
         // 6. Xóa giỏ hàng sau khi đặt thành công (nếu đặt từ giỏ hàng)
         if (!empty($data['clear_cart'])) {
             if ($userId !== null) {
-                $pdo->prepare("DELETE FROM cart_items WHERE user_id = :uid")->execute([':uid' => $userId]);
-            } else {
-                $pdo->prepare("DELETE FROM cart_items WHERE session_id = :sid")->execute([':sid' => $owner['session_id']]);
+                $pdo->prepare("DELETE FROM cart_items WHERE user_id = :uid")
+                    ->execute([':uid' => $userId]);
+            } elseif ($owner['session_id'] !== '') {
+                $pdo->prepare("DELETE FROM cart_items WHERE session_id = :sid AND user_id IS NULL")
+                    ->execute([':sid' => $owner['session_id']]);
             }
         }
 
-        $pdo->commit();
+        if ($startedTx && $pdo->inTransaction()) {
+            $pdo->commit();
+        }
+
         return $orderId;
     } catch (Throwable $e) {
-        if ($pdo instanceof PDO && $pdo->inTransaction()) {
+        if ($startedTx && $pdo instanceof PDO && $pdo->inTransaction()) {
             $pdo->rollBack();
         }
         error_log($e->getMessage());
@@ -272,9 +283,11 @@ function cart_count(): int
         if ($owner['user_id'] !== null) {
             $stmt = $pdo->prepare("SELECT COALESCE(SUM(quantity), 0) FROM cart_items WHERE user_id = :uid");
             $stmt->execute([':uid' => $owner['user_id']]);
-        } else {
+        } elseif ($owner['session_id'] !== '') {
             $stmt = $pdo->prepare("SELECT COALESCE(SUM(quantity), 0) FROM cart_items WHERE session_id = :sid AND user_id IS NULL");
             $stmt->execute([':sid' => $owner['session_id']]);
+        } else {
+            return 0;
         }
 
         return (int) $stmt->fetchColumn();
@@ -306,6 +319,10 @@ function add_to_cart(int $variantId, int $qty = 1): bool
                 ':vid' => $variantId,
                 ':qty' => $qty,
             ]);
+        }
+
+        if ($owner['session_id'] === '') {
+            return false;
         }
 
         $stmt = $pdo->prepare(
