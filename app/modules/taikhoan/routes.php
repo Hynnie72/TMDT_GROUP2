@@ -1,5 +1,5 @@
 <?php
-// TV3
+// TV3 - Tai khoan
 $router->get('/dang-nhap', [TaiKhoanController::class, 'dangNhap']);
 $router->post('/dang-nhap', [TaiKhoanController::class, 'dangNhap']);
 $router->get('/dang-ky', [TaiKhoanController::class, 'dangKy']);
