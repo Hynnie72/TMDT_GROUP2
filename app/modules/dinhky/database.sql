@@ -9,6 +9,9 @@ CREATE TABLE IF NOT EXISTS subscriptions (
     quantity INT UNSIGNED NOT NULL DEFAULT 1,
     interval_weeks TINYINT UNSIGNED NOT NULL,
     next_order_at DATETIME NOT NULL,
+    payment_method ENUM('cod', 'vnpay') NOT NULL DEFAULT 'cod',
+    address_id INT UNSIGNED NULL,
+    discount_percent DECIMAL(5,2) NOT NULL DEFAULT 5.00,
     status ENUM('active', 'paused', 'cancelled') NOT NULL DEFAULT 'active',
     paused_at DATETIME NULL,
     cancelled_at DATETIME NULL,
@@ -18,6 +21,7 @@ CREATE TABLE IF NOT EXISTS subscriptions (
     KEY idx_subscriptions_user_status (user_id, status),
     KEY idx_subscriptions_due (status, next_order_at),
     KEY idx_subscriptions_variant (product_variant_id),
+    KEY idx_subscriptions_address (address_id),
     CONSTRAINT fk_subscriptions_product_variant FOREIGN KEY (product_variant_id)
         REFERENCES product_variants(id) ON UPDATE CASCADE ON DELETE RESTRICT,
     CONSTRAINT chk_subscriptions_quantity CHECK (quantity > 0),
@@ -48,12 +52,14 @@ CREATE TABLE IF NOT EXISTS points_transactions (
     points_delta INT NOT NULL,
     reason VARCHAR(255) NOT NULL,
     order_id INT UNSIGNED NULL,
+    created_by INT UNSIGNED NULL,
     idempotency_key VARCHAR(120) NOT NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (id),
     UNIQUE KEY uq_points_transactions_idempotency (idempotency_key),
     KEY idx_points_transactions_user_created (user_id, created_at),
     KEY idx_points_transactions_order (order_id),
+    KEY idx_points_transactions_created_by (created_by),
     CONSTRAINT chk_points_transactions_nonzero CHECK (points_delta <> 0)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -73,6 +79,8 @@ CREATE TABLE IF NOT EXISTS referral_redemptions (
     id INT UNSIGNED NOT NULL AUTO_INCREMENT,
     referral_code_id INT UNSIGNED NOT NULL,
     referred_user_id INT UNSIGNED NOT NULL,
+    phone_norm VARCHAR(20) NULL,
+    address_hash CHAR(64) NULL,
     qualifying_order_id INT UNSIGNED NULL,
     status ENUM('pending', 'qualified', 'rewarded', 'rejected') NOT NULL DEFAULT 'pending',
     reward_points INT UNSIGNED NOT NULL DEFAULT 0,
@@ -83,6 +91,8 @@ CREATE TABLE IF NOT EXISTS referral_redemptions (
     UNIQUE KEY uq_referral_redemptions_user (referred_user_id),
     KEY idx_referral_redemptions_code_status (referral_code_id, status),
     KEY idx_referral_redemptions_order (qualifying_order_id),
+    KEY idx_referral_redemptions_phone_norm (phone_norm),
+    KEY idx_referral_redemptions_address_hash (address_hash),
     CONSTRAINT fk_referral_redemptions_code FOREIGN KEY (referral_code_id)
         REFERENCES referral_codes(id) ON UPDATE CASCADE ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
