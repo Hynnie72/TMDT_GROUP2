@@ -5,7 +5,7 @@ class DonHang
         'delivered'=>'Đã giao','completed'=>'Hoàn tất','delivery_failed'=>'Giao thất bại','cancelled'=>'Đã hủy'];
     const NEXT = ['pending'=>['confirmed','cancelled'], 'confirmed'=>['packing','cancelled'], 'packing'=>['shipping','cancelled'],
         'shipping'=>['delivered','delivery_failed'], 'delivery_failed'=>['shipping','cancelled'], 'delivered'=>['completed']];
-    const SELECT = 'SELECT o.*, f.tracking_code FROM orders o LEFT JOIN order_fulfillment f ON f.order_id=o.id ';
+    const SELECT = 'SELECT o.*, f.tracking_code, f.failed_reason FROM orders o LEFT JOIN order_fulfillment f ON f.order_id=o.id ';
 
     public function list(string $where = '1', array $p = []): array {
         $rows = donhang_query(self::SELECT . "WHERE $where ORDER BY o.id DESC LIMIT 100", $p)->fetchAll();
@@ -20,25 +20,23 @@ class DonHang
         catch (Throwable $e) { $db->rollBack(); throw $e; }
     }
 
-    public function changeStatus(int $id, string $to): void {
-        $this->tx(function () use ($id, $to) {
+    public function changeStatus(int $id, string $to, string $reason = ''): void {
+        if ($to === 'delivery_failed' && trim($reason) === '') throw new DomainException('Vui lòng nhập lý do giao thất bại.');
+        $this->tx(function () use ($id, $to, $reason) {
             $o = donhang_query('SELECT * FROM orders WHERE id=? FOR UPDATE', [$id])->fetch();
             if (!$o || !in_array($to, self::NEXT[$o['order_status']] ?? [], true)) throw new DomainException('Không thể chuyển sang trạng thái này.');
             if ($to === 'confirmed' && $o['payment_method'] === 'vnpay' && $o['payment_status'] !== 'paid') throw new DomainException('Đơn VNPay chưa thanh toán.');
+            // Đặt hàng/xác nhận: giữ kho. Đóng gói: trừ kho. Hủy: nhả hoặc hoàn kho.
+            $ok = match ($to) {
+                'confirmed' => hold_order_stock($id),
+                'packing' => hold_order_stock($id) && donhang_order_stock($id, 'deducted'),
+                'cancelled' => release_order_stock($id),
+                default => true,
+            };
+            if (!$ok) throw new DomainException('Không đủ tồn kho cho đơn này.');
             donhang_query('INSERT IGNORE INTO order_fulfillment (order_id) VALUES (?)', [$id]);
-            $state = donhang_query('SELECT stock_state FROM order_fulfillment WHERE order_id=?', [$id])->fetchColumn();
-            $new = $state;
-            foreach ($this->items($id) as $i) {
-                $v = (int) $i['variant_id']; $q = (int) $i['quantity']; $ok = true;
-                if ($to === 'confirmed' && $state === 'none') { $ok = hold_stock($v, $q); $new = 'held'; }
-                elseif ($to === 'shipping' && $state === 'held') { $ok = deduct_stock($v, $q); $new = 'deducted'; }
-                elseif ($to === 'cancelled' && $state === 'held') { $ok = release_stock($v, $q); $new = 'none'; }
-                elseif ($to === 'cancelled' && $state === 'deducted') { donhang_query('UPDATE inventory SET on_hand=on_hand+? WHERE variant_id=?', [$q, $v]); $new = 'none'; }
-                if (!$ok) throw new DomainException('Không đủ tồn kho: ' . $i['product_name']);
-            }
-            // Giao hàng giả lập: sinh mã vận đơn
-            donhang_query('UPDATE order_fulfillment SET stock_state=?, tracking_code=COALESCE(tracking_code, ?) WHERE order_id=?',
-                [$new, $to === 'shipping' ? 'FAKE-' . $o['order_code'] : null, $id]);
+            if ($to === 'shipping') donhang_query('UPDATE order_fulfillment SET tracking_code=COALESCE(tracking_code, ?) WHERE order_id=?', ['FAKE-' . $o['order_code'], $id]);
+            if ($to === 'delivery_failed') donhang_query('UPDATE order_fulfillment SET failed_reason=? WHERE order_id=?', [mb_substr(trim($reason), 0, 255), $id]);
             $extra = ['delivered' => ", delivered_at=NOW(), payment_status=IF(payment_method='cod','paid',payment_status)",
                 'completed' => ', completed_at=NOW()', 'cancelled' => ', cancelled_at=NOW()'][$to] ?? '';
             donhang_query("UPDATE orders SET order_status=?$extra WHERE id=?", [$to, $id]);
@@ -49,8 +47,12 @@ class DonHang
 
     public function autoComplete(): int {
         $ids = donhang_query("SELECT id FROM orders WHERE order_status='delivered' AND delivered_at < NOW() - INTERVAL 7 DAY")->fetchAll(PDO::FETCH_COLUMN);
-        foreach ($ids as $id) $this->changeStatus((int) $id, 'completed');
-        return count($ids);
+        $done = 0;
+        foreach ($ids as $id) {
+            try { $this->changeStatus((int) $id, 'completed'); $done++; }
+            catch (Throwable $e) { error_log("[TV5] đơn $id: " . $e->getMessage()); }
+        }
+        return $done;
     }
 
     public function variants(): array {
@@ -59,11 +61,16 @@ class DonHang
             LEFT JOIN inventory i ON i.variant_id=v.id WHERE v.is_active=1 ORDER BY p.name, v.sort_order')->fetchAll();
     }
 
-    public function receive(int $variantId, int $qty, int $cost, string $supplier, ?int $by): void {
-        if ($variantId <= 0 || $qty <= 0 || trim($supplier) === '') throw new DomainException('Phiếu nhập thiếu thông tin.');
-        $this->tx(function () use ($variantId, $qty, $cost, $supplier, $by) {
-            donhang_query('INSERT INTO stock_receipts (variant_id, quantity, unit_cost, supplier, created_by) VALUES (?,?,?,?,?)', [$variantId, $qty, max(0, $cost), trim($supplier), $by]);
-            donhang_query('INSERT INTO inventory (variant_id, on_hand) VALUES (?,?) ON DUPLICATE KEY UPDATE on_hand=on_hand+?', [$variantId, $qty, $qty]);
+    public function receive(int $variantId, int $qty, int $cost, string $supplier, ?int $by, string $type = 'receipt', string $note = ''): void {
+        $adjust = $type === 'adjust';
+        if ($variantId <= 0 || $qty === 0 || (!$adjust && ($qty < 0 || trim($supplier) === '')) || ($adjust && trim($note) === ''))
+            throw new DomainException('Thiếu thông tin. Nhập kho cần nhà cung cấp, điều chỉnh cần ghi chú.');
+        $this->tx(function () use ($variantId, $qty, $cost, $supplier, $by, $adjust, $note) {
+            donhang_query('INSERT IGNORE INTO inventory (variant_id) VALUES (?)', [$variantId]);
+            $s = donhang_query('UPDATE inventory SET on_hand=on_hand+? WHERE variant_id=? AND on_hand+?>=held', [$qty, $variantId, $qty]);
+            if (!$s->rowCount()) throw new DomainException('Tồn kho không được thấp hơn số đang giữ.');
+            donhang_query('INSERT INTO stock_receipts (variant_id, type, quantity, unit_cost, supplier, note, created_by) VALUES (?,?,?,?,?,?,?)',
+                [$variantId, $adjust ? 'adjust' : 'receipt', $qty, max(0, $cost), trim($supplier), trim($note), $by]);
         });
     }
 
@@ -81,6 +88,7 @@ class DonHang
         if (!$items || !trim($in['name'] ?? '') || !trim($in['address'] ?? '') || !preg_match('/^0\d{9}$/', $in['phone'] ?? '')) throw new DomainException('Thiếu thông tin, sai số điện thoại hoặc chưa chọn hàng.');
         $id = create_order(['items' => $items, 'recipient_name' => $in['name'], 'recipient_phone' => $in['phone'], 'shipping_address' => $in['address'], 'order_source' => 'staff', 'created_by' => $staffId]);
         if (!$id) throw new DomainException('Không tạo được đơn.');
+        if (!hold_order_stock($id)) { donhang_query("UPDATE orders SET order_status='cancelled', cancelled_at=NOW() WHERE id=?", [$id]); throw new DomainException('Không đủ tồn kho.'); }
         // create_order() tự lấy id người đang đăng nhập, nên bỏ để đơn không thuộc về nhân viên
         donhang_query('UPDATE orders SET user_id=NULL WHERE id=?', [$id]);
     }
