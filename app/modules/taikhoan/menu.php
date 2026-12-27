@@ -1,3 +1,5 @@
 <?php
-// TV3: vd return [["label" => "Ten muc", "url" => "/duong-dan"]];
-return [];
+return [
+    ['label' => 'Người dùng', 'url' => '/admin/nguoi-dung', 'order' => 30, 'group' => 'admin'],
+    ['label' => 'Nhật ký', 'url' => '/admin/nhat-ky', 'order' => 40, 'group' => 'admin'],
+];
