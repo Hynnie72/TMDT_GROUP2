@@ -1,0 +1,49 @@
+<?php
+class CatalogController extends Controller
+{
+    public function home(): void
+    {
+        $catalog = new ProductCatalog();
+        $this->view('sanpham/home', [
+            'title' => 'PawHome – Phụ kiện và đồ dùng chó mèo TP.HCM',
+            'meta_description' => 'Khám phá phụ kiện, đồ dùng chăm sóc chó mèo, chọn đúng cỡ và giao hàng nội thành TP.HCM.',
+            'categories' => $catalog->categories(),
+            'featured' => $catalog->listing([], 1, 8)['products'],
+        ]);
+    }
+
+    public function index(?string $slug = null): void
+    {
+        $catalog = new ProductCatalog();
+        $category = null;
+        if ($slug !== null) {
+            $category = $catalog->categoryBySlug($slug);
+            if ($category === null) {
+                http_response_code(404);
+                $this->view('404', ['title' => 'Không tìm thấy danh mục']);
+                return;
+            }
+        }
+        $input = $_GET;
+        $filters = [
+            'category_id' => $category['id'] ?? null,
+            'species' => $input['species'] ?? '',
+            'size' => $input['size'] ?? '',
+            'q' => $input['q'] ?? '',
+            'sort' => $input['sort'] ?? 'newest',
+            'min_price' => $input['min_price'] ?? '',
+            'max_price' => $input['max_price'] ?? '',
+        ];
+        $page = max(1, (int)($input['page'] ?? 1));
+        $result = $catalog->listing($filters, $page);
+        $this->view('sanpham/category', [
+            'title' => ($category['name'] ?? 'Danh mục sản phẩm') . ' – PawHome',
+            'meta_description' => $category['description'] ?? 'Danh mục phụ kiện và đồ dùng dành cho chó mèo.',
+            'breadcrumbs' => [['label' => 'Trang chủ', 'url' => '/'], ['label' => $category['name'] ?? 'Danh mục']],
+            'category' => $category,
+            'categories' => $catalog->categories(),
+            'filters' => $filters,
+            'result' => $result,
+        ]);
+    }
+}
