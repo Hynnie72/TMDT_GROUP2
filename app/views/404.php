@@ -35,7 +35,7 @@
     <a href="<?= e(url('/')) ?>" class="px-6 py-2.5 rounded-full bg-paw-orange hover:bg-paw-orange-dark text-white text-sm font-semibold shadow-sm transition">
       Về trang chủ
     </a>
-    <a href="<?= e(url('/san-pham')) ?>" class="px-6 py-2.5 rounded-full bg-white border border-orange-200 hover:bg-paw-orange-soft text-paw-ink text-sm font-semibold transition">
+    <a href="<?= e(url('/danh-muc')) ?>" class="px-6 py-2.5 rounded-full bg-white border border-orange-200 hover:bg-paw-orange-soft text-paw-ink text-sm font-semibold transition">
       Xem danh mục sản phẩm
     </a>
   </div>

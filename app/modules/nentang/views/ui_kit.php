@@ -272,7 +272,7 @@
       </div>
       <h3 class="font-display font-extrabold text-lg">Giỏ hàng của bạn đang trống</h3>
       <p class="text-sm text-paw-muted mt-1 max-w-xs">Cùng chọn ít đồ xinh cho bé chó mèo nhà mình ngay nhé!</p>
-      <a href="<?= e(url('/san-pham')) ?>" class="mt-4 px-5 py-2 rounded-full bg-paw-orange hover:bg-paw-orange-dark text-white text-sm font-semibold transition">
+      <a href="<?= e(url('/danh-muc')) ?>" class="mt-4 px-5 py-2 rounded-full bg-paw-orange hover:bg-paw-orange-dark text-white text-sm font-semibold transition">
         Khám phá sản phẩm
       </a>
     </div>

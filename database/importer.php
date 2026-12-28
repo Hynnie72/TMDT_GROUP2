@@ -59,11 +59,13 @@ function pawhome_sql_split(string $sql): array
         }
 
         if ($ch === "'" && !$inDouble && !$inBacktick) {
-            $escaped = ($i > 0 && $sql[$i - 1] === '\\');
-            if (!$escaped) $inSingle = !$inSingle;
+            $bs = 0;
+            for ($k = $i - 1; $k >= 0 && $sql[$k] === '\\'; $k--) $bs++;
+            if ($bs % 2 === 0) $inSingle = !$inSingle;
         } elseif ($ch === '"' && !$inSingle && !$inBacktick) {
-            $escaped = ($i > 0 && $sql[$i - 1] === '\\');
-            if (!$escaped) $inDouble = !$inDouble;
+            $bs = 0;
+            for ($k = $i - 1; $k >= 0 && $sql[$k] === '\\'; $k--) $bs++;
+            if ($bs % 2 === 0) $inDouble = !$inDouble;
         } elseif ($ch === '`' && !$inSingle && !$inDouble) {
             $inBacktick = !$inBacktick;
         }
@@ -86,10 +88,24 @@ function pawhome_sql_split(string $sql): array
     return $statements;
 }
 
+function pawhome_sql_exec(PDO $pdo, string $stmt): void
+{
+    if (preg_match('/^\s*(SELECT|SHOW|DESCRIBE|DESC|EXPLAIN)\b/i', $stmt) === 1) {
+        $q = $pdo->query($stmt);
+        if ($q !== false) {
+            $q->fetchAll();
+            $q->closeCursor();
+        }
+        return;
+    }
+    $pdo->exec($stmt);
+}
+
 function pawhome_run_sql_import(bool $fresh = false, bool $withSeed = true): array
 {
     $logs = [];
     $errors = [];
+    $tablesAfter = [];
 
     try {
         // Đảm bảo database tồn tại trước khi kết nối vào DB_NAME
@@ -135,8 +151,8 @@ function pawhome_run_sql_import(bool $fresh = false, bool $withSeed = true): arr
         $schemaCount = 0;
         $seedCount = 0;
 
-        // Lượt 1: Tạo bảng (database.sql)
-        $pdo->exec('SET FOREIGN_KEY_CHECKS = 0');
+        // Lượt 1: Tạo bảng (database.sql) với kiểm tra khóa ngoại BẬT để phát hiện ngay nếu thiếu bảng cha
+        $pdo->exec('SET FOREIGN_KEY_CHECKS = 1');
         foreach ($orderedModules as $mod) {
             $file = ROOT . "/app/modules/{$mod}/database.sql";
             if (!is_file($file)) {
@@ -153,18 +169,23 @@ function pawhome_run_sql_import(bool $fresh = false, bool $withSeed = true): arr
                 $logs[] = ['level' => 'skip', 'text' => "[{$mod}] File database.sql không có lệnh SQL thực thi (bỏ qua)."];
                 continue;
             }
+            $fileErrors = 0;
             foreach ($statements as $idx => $stmt) {
                 try {
-                    $pdo->exec($stmt);
+                    pawhome_sql_exec($pdo, $stmt);
                 } catch (PDOException $ex) {
+                    $fileErrors++;
                     $errors[] = "[{$mod}/database.sql – lệnh #" . ($idx + 1) . '] ' . $ex->getMessage();
                     $logs[] = ['level' => 'error', 'text' => "[{$mod}/database.sql] Lỗi ở lệnh #" . ($idx + 1) . ': ' . $ex->getMessage()];
                 }
             }
             $schemaCount++;
-            $logs[] = ['level' => 'ok', 'text' => "[{$mod}] Đã chạy database.sql (" . count($statements) . ' lệnh).'];
+            if ($fileErrors === 0) {
+                $logs[] = ['level' => 'ok', 'text' => "[{$mod}] Đã chạy database.sql (" . count($statements) . ' lệnh).'];
+            } else {
+                $logs[] = ['level' => 'error', 'text' => "[{$mod}] database.sql có {$fileErrors}/" . count($statements) . ' lệnh bị lỗi.'];
+            }
         }
-        $pdo->exec('SET FOREIGN_KEY_CHECKS = 1');
 
         // Lượt 2: Dữ liệu mẫu (seed.sql)
         if ($withSeed) {
@@ -176,18 +197,27 @@ function pawhome_run_sql_import(bool $fresh = false, bool $withSeed = true): arr
                 $statements = pawhome_sql_split($content);
                 if (!$statements) continue;
 
+                $fileErrors = 0;
                 foreach ($statements as $idx => $stmt) {
                     try {
-                        $pdo->exec($stmt);
+                        pawhome_sql_exec($pdo, $stmt);
                     } catch (PDOException $ex) {
+                        $fileErrors++;
                         $errors[] = "[{$mod}/seed.sql – lệnh #" . ($idx + 1) . '] ' . $ex->getMessage();
                         $logs[] = ['level' => 'error', 'text' => "[{$mod}/seed.sql] Lỗi ở lệnh #" . ($idx + 1) . ': ' . $ex->getMessage()];
                     }
                 }
                 $seedCount++;
-                $logs[] = ['level' => 'ok', 'text' => "[{$mod}] Đã chạy seed.sql (" . count($statements) . ' lệnh).'];
+                if ($fileErrors === 0) {
+                    $logs[] = ['level' => 'ok', 'text' => "[{$mod}] Đã chạy seed.sql (" . count($statements) . ' lệnh).'];
+                } else {
+                    $logs[] = ['level' => 'error', 'text' => "[{$mod}] seed.sql có {$fileErrors}/" . count($statements) . ' lệnh bị lỗi.'];
+                }
             }
         }
+
+        $tablesAfter = $pdo->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN);
+        $logs[] = ['level' => 'info', 'text' => "Tổng số bảng hiện có trong {$dbName}: " . count($tablesAfter) . ' bảng' . ($tablesAfter ? ' (' . implode(', ', $tablesAfter) . ').' : '.')];
 
         if ($schemaCount === 0 && $seedCount === 0) {
             $logs[] = ['level' => 'info', 'text' => 'Chưa có file database.sql hoặc seed.sql nào có nội dung trong app/modules/*/ (chờ cả nhóm nộp thiết kế bảng).'];
@@ -201,5 +231,6 @@ function pawhome_run_sql_import(bool $fresh = false, bool $withSeed = true): arr
         'ok'     => empty($errors),
         'logs'   => $logs,
         'errors' => $errors,
+        'tables' => $tablesAfter,
     ];
 }

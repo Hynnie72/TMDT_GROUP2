@@ -1,7 +1,12 @@
 <?php
-// STUB (TV2): lấy danh sách nhóm hàng đang hiển thị (dùng cho menu/footer)
-// Gợi ý cấu trúc mỗi phần tử: ['id' => 1, 'name' => 'Cát vệ sinh', 'slug' => 'cat-ve-sinh']
+// TV2: dùng chung cho menu/footer trong layout của TV1.
 function get_product_categories(): array
 {
-    return [];
+    try {
+        return (new ProductCatalog())->categories();
+    } catch (PDOException $ex) {
+        // Nếu vừa cài source mà chưa import SQL, layout vẫn hiển thị được.
+        error_log('[PawHome TV2] get_product_categories: ' . $ex->getMessage());
+        return [];
+    }
 }

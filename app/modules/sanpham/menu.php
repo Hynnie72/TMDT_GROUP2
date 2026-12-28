@@ -1,3 +1,4 @@
 <?php
-// TV2: vd return [["label" => "Ten muc", "url" => "/duong-dan"]];
-return [];
+return [
+    ['label' => 'Danh mục', 'url' => '/danh-muc', 'order' => 10, 'group' => 'header'],
+];

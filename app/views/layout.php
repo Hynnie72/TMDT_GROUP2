@@ -386,10 +386,18 @@ $searchQuery = $_GET['q'] ?? '';
             <li><a href="<?= e(url('/lien-he')) ?>" class="hover:text-paw-orange transition">Liên hệ cửa hàng</a></li>
             <li><a href="<?= e(url('/hoi-dap')) ?>" class="hover:text-paw-orange transition">Câu hỏi thường gặp (FAQ)</a></li>
             <li><a href="<?= e(url('/cam-nang')) ?>" class="hover:text-paw-orange transition">Cẩm nang chăm sóc thú cưng</a></li>
-            <li><a href="<?= e(url('/tra-cuu-don')) ?>" class="hover:text-paw-orange transition">Tra cứu đơn hàng</a></li>
-            <?php foreach ($footerMenu as $fItem): ?>
+            <?php
+            $footerShownUrls = ['/gioi-thieu', '/lien-he', '/hoi-dap', '/cam-nang'];
+            $hasLookupInMenu = false;
+            foreach ($footerMenu as $fItem):
+              if (in_array($fItem['url'], $footerShownUrls, true)) continue;
+              if ($fItem['url'] === '/tra-cuu-don') $hasLookupInMenu = true;
+            ?>
               <li><a href="<?= e(url($fItem['url'])) ?>" class="hover:text-paw-orange transition"><?= e($fItem['label']) ?></a></li>
             <?php endforeach ?>
+            <?php if (!$hasLookupInMenu): ?>
+              <li><a href="<?= e(url('/tra-cuu-don')) ?>" class="hover:text-paw-orange transition">Tra cứu đơn hàng</a></li>
+            <?php endif ?>
           </ul>
         </div>
 
@@ -455,7 +463,7 @@ $searchQuery = $_GET['q'] ?? '';
       <?php
       $bottomItems = [
         ['label' => 'Trang chủ', 'url' => '/', 'exact' => true, 'icon' => 'M3 10.5L12 3l9 7.5V20a1 1 0 01-1 1h-5.5v-6.5h-5V21H4a1 1 0 01-1-1v-9.5z'],
-        ['label' => 'Danh mục',  'url' => '/san-pham', 'exact' => false, 'icon' => 'M4 6h6v6H4V6zm10 0h6v6h-6V6zM4 16h6v4H4v-4zm10 0h6v4h-6v-4z'],
+        ['label' => 'Danh mục',  'url' => '/danh-muc', 'exact' => false, 'icon' => 'M4 6h6v6H4V6zm10 0h6v6h-6V6zM4 16h6v4H4v-4zm10 0h6v4h-6v-4z'],
         ['label' => 'Giỏ hàng',  'url' => '/gio-hang', 'exact' => false, 'badge' => $cartCount, 'icon' => 'M3 3h2l.4 2M7 13h10l4-8H5.4M7 13l-1.3 5.2a1 1 0 001 1.3h11.6M9 21a1 1 0 100-2 1 1 0 000 2zm8 0a1 1 0 100-2 1 1 0 000 2z'],
         ['label' => 'Đơn hàng',  'url' => '/don-hang', 'exact' => false, 'icon' => 'M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2'],
         ['label' => 'Tài khoản', 'url' => $currentUser ? '/tai-khoan' : '/dang-nhap', 'exact' => false, 'icon' => 'M15.75 6a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0zM4.5 20.1a7.5 7.5 0 0115 0'],

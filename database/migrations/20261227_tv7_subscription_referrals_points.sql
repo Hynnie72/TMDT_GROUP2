@@ -1,3 +1,5 @@
+-- CẢNH BÁO: Chỉ dùng nâng cấp MỘT LẦN cho CSDL cũ tạo trước ngày 27/12/2026.
+-- KHÔNG chạy file này trên CSDL mới vì app/modules/dinhky/database.sql đã gồm đủ các cột bên dưới.
 -- One-time migration for existing TV7 tables; run once on the PawHome database.
 
 ALTER TABLE subscriptions

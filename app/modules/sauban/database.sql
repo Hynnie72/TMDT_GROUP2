@@ -2,11 +2,7 @@
 -- Cập nhật theo góp ý ngày 27/12/2026 | MariaDB 10.11 / XAMPP
 -- Đặt tại app/modules/sauban/database.sql; importer nhóm nạp sau TV3, TV2, TV4, TV5.
 -- Không chứa dữ liệu khách, DROP, CREATE DATABASE hoặc tắt FK.
--- Đã đối chiếu users.id (TV3) và orders.id/order_items.id (TV4 dev bd1e5c2).
--- TV2 2b0180e đã hoàn chỉnh products và product_variants (INT UNSIGNED),
--- đã merge main 4d613a3 nhưng chưa có schema TV2 trên dev bd1e5c2.
--- Tạm giữ FK logic tới products và product_variants; xem hướng dẫn thêm FK vật lý
--- trong README_TV6.md ngay sau khi TV2 được tích hợp vào dev.
+-- Đã đối chiếu đầy đủ FK vật lý tới users (TV3), products/product_variants (TV2) và orders/order_items (TV4).
 
 CREATE TABLE IF NOT EXISTS `return_requests` (
   `id` int(10) UNSIGNED NOT NULL AUTO_INCREMENT,
@@ -79,6 +75,7 @@ CREATE TABLE IF NOT EXISTS `reviews` (
   KEY `idx_reviews_user` (`user_id`),
   KEY `idx_reviews_hidden_by` (`hidden_by`),
   CONSTRAINT `fk_tv6_reviews_order_item` FOREIGN KEY (`order_item_id`) REFERENCES `order_items` (`id`) ON DELETE RESTRICT,
+  CONSTRAINT `fk_tv6_reviews_product` FOREIGN KEY (`product_id`) REFERENCES `products` (`id`) ON DELETE RESTRICT,
   CONSTRAINT `fk_tv6_reviews_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE RESTRICT,
   CONSTRAINT `fk_tv6_reviews_hidden_by` FOREIGN KEY (`hidden_by`) REFERENCES `users` (`id`) ON DELETE RESTRICT,
   CONSTRAINT `ck_tv6_reviews_rating` CHECK (`rating` BETWEEN 1 AND 5),
@@ -128,15 +125,13 @@ CREATE TABLE IF NOT EXISTS `restock_alerts` (
   KEY `idx_restock_variant_status` (`variant_id`, `status`),
   KEY `idx_restock_status_requested` (`status`, `requested_at`),
   CONSTRAINT `fk_tv6_restock_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE RESTRICT,
+  CONSTRAINT `fk_tv6_restock_variant` FOREIGN KEY (`variant_id`) REFERENCES `product_variants` (`id`) ON DELETE RESTRICT,
   CONSTRAINT `ck_tv6_restock_notified` CHECK (
     (`status` = 'notified' AND `notified_at` IS NOT NULL)
     OR (`status` IN ('pending','cancelled') AND `notified_at` IS NULL)
   )
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- FK logic còn lại: reviews.product_id -> products.id;
--- restock_alerts.variant_id -> product_variants.id.
--- Chỉ thêm FK vật lý sau khi TV2 vào dev; hướng dẫn trong README_TV6.md.
 -- Bảo đảm return_requests.order_id khớp order_items.order_id,
 -- user_id khớp orders.user_id, sản phẩm khớp dòng đơn, trạng thái
 -- orders.order_status IN ('delivered','completed') và delivered_at.

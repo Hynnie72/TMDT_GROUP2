@@ -1,6 +1,5 @@
 -- PawHome / TV7 - Goi dinh ky, diem, gioi thieu va lien he
--- User/order IDs are kept as indexed references until the TV3/TV4 schemas
--- are available for matching foreign-key definitions.
+-- Đã gắn đầy đủ khóa ngoại vật lý tới users/addresses (TV3), product_variants (TV2) và orders (TV4).
 
 CREATE TABLE IF NOT EXISTS subscriptions (
     id INT UNSIGNED NOT NULL AUTO_INCREMENT,
@@ -22,6 +21,10 @@ CREATE TABLE IF NOT EXISTS subscriptions (
     KEY idx_subscriptions_due (status, next_order_at),
     KEY idx_subscriptions_variant (product_variant_id),
     KEY idx_subscriptions_address (address_id),
+    CONSTRAINT fk_subscriptions_user FOREIGN KEY (user_id)
+        REFERENCES users(id) ON UPDATE CASCADE ON DELETE RESTRICT,
+    CONSTRAINT fk_subscriptions_address FOREIGN KEY (address_id)
+        REFERENCES addresses(id) ON UPDATE CASCADE ON DELETE SET NULL,
     CONSTRAINT fk_subscriptions_product_variant FOREIGN KEY (product_variant_id)
         REFERENCES product_variants(id) ON UPDATE CASCADE ON DELETE RESTRICT,
     CONSTRAINT chk_subscriptions_quantity CHECK (quantity > 0),
@@ -43,7 +46,9 @@ CREATE TABLE IF NOT EXISTS subscription_cycles (
     UNIQUE KEY uq_subscription_cycles_order (order_id),
     KEY idx_subscription_cycles_status_date (status, cycle_date),
     CONSTRAINT fk_subscription_cycles_subscription FOREIGN KEY (subscription_id)
-        REFERENCES subscriptions(id) ON UPDATE CASCADE ON DELETE CASCADE
+        REFERENCES subscriptions(id) ON UPDATE CASCADE ON DELETE CASCADE,
+    CONSTRAINT fk_subscription_cycles_order FOREIGN KEY (order_id)
+        REFERENCES orders(id) ON UPDATE CASCADE ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS points_transactions (
@@ -60,6 +65,12 @@ CREATE TABLE IF NOT EXISTS points_transactions (
     KEY idx_points_transactions_user_created (user_id, created_at),
     KEY idx_points_transactions_order (order_id),
     KEY idx_points_transactions_created_by (created_by),
+    CONSTRAINT fk_points_transactions_user FOREIGN KEY (user_id)
+        REFERENCES users(id) ON UPDATE CASCADE ON DELETE RESTRICT,
+    CONSTRAINT fk_points_transactions_order FOREIGN KEY (order_id)
+        REFERENCES orders(id) ON UPDATE CASCADE ON DELETE SET NULL,
+    CONSTRAINT fk_points_transactions_created_by FOREIGN KEY (created_by)
+        REFERENCES users(id) ON UPDATE CASCADE ON DELETE SET NULL,
     CONSTRAINT chk_points_transactions_nonzero CHECK (points_delta <> 0)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -72,7 +83,9 @@ CREATE TABLE IF NOT EXISTS referral_codes (
     PRIMARY KEY (id),
     UNIQUE KEY uq_referral_codes_user (user_id),
     UNIQUE KEY uq_referral_codes_code (code),
-    KEY idx_referral_codes_active (is_active)
+    KEY idx_referral_codes_active (is_active),
+    CONSTRAINT fk_referral_codes_user FOREIGN KEY (user_id)
+        REFERENCES users(id) ON UPDATE CASCADE ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS referral_redemptions (
@@ -94,7 +107,11 @@ CREATE TABLE IF NOT EXISTS referral_redemptions (
     KEY idx_referral_redemptions_phone_norm (phone_norm),
     KEY idx_referral_redemptions_address_hash (address_hash),
     CONSTRAINT fk_referral_redemptions_code FOREIGN KEY (referral_code_id)
-        REFERENCES referral_codes(id) ON UPDATE CASCADE ON DELETE RESTRICT
+        REFERENCES referral_codes(id) ON UPDATE CASCADE ON DELETE RESTRICT,
+    CONSTRAINT fk_referral_redemptions_user FOREIGN KEY (referred_user_id)
+        REFERENCES users(id) ON UPDATE CASCADE ON DELETE RESTRICT,
+    CONSTRAINT fk_referral_redemptions_order FOREIGN KEY (qualifying_order_id)
+        REFERENCES orders(id) ON UPDATE CASCADE ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS contact_messages (
@@ -114,5 +131,9 @@ CREATE TABLE IF NOT EXISTS contact_messages (
     PRIMARY KEY (id),
     KEY idx_contact_messages_status_created (status, created_at),
     KEY idx_contact_messages_user (user_id),
-    KEY idx_contact_messages_handler (handled_by_user_id)
+    KEY idx_contact_messages_handler (handled_by_user_id),
+    CONSTRAINT fk_contact_messages_user FOREIGN KEY (user_id)
+        REFERENCES users(id) ON UPDATE CASCADE ON DELETE SET NULL,
+    CONSTRAINT fk_contact_messages_handler FOREIGN KEY (handled_by_user_id)
+        REFERENCES users(id) ON UPDATE CASCADE ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
