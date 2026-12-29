@@ -1,14 +1,16 @@
 # TV6 – Sau bán & nội dung | PawHome
 
-## Cập nhật 27/12/2026 theo góp ý nhóm
+## Bản cập nhật chính thức 29/12/2026
 
-File `app/modules/sauban/database.sql` (PR #2, base `dev`) gồm 4 bảng: `return_requests`, `reviews`, `articles`, `restock_alerts`. Giữ cấu trúc InnoDB, utf8mb4_unicode_ci, CREATE TABLE IF NOT EXISTS theo CONVENTIONS.md. Không sửa module khác.
+File `app/modules/sauban/database.sql` dựa trên main/dev `982c978`, gồm 4 bảng: `return_requests`, `reviews`, `articles`, `restock_alerts`. Giữ cấu trúc InnoDB, utf8mb4_unicode_ci, CREATE TABLE IF NOT EXISTS theo CONVENTIONS.md. Không sửa module khác.
 
 - **Đánh giá:** `images JSON DEFAULT NULL`, chỉ nhận mảng JSON đường dẫn ảnh đã xác thực. `UNIQUE(order_item_id)` thay cho UNIQUE(user_id, product_id): một dòng hàng trong đơn chỉ đánh giá một lần; mua lại ở đơn khác vẫn được đánh giá. PHP kiểm tra chủ đơn, sản phẩm đúng với dòng đơn và đơn đã delivered/completed; rating 1–5; staff/admin ẩn đánh giá.
 - **Đổi trả:** thêm ba cột nullable `refund_bank_name`, `refund_account_no`, `refund_account_name` để lưu thông tin tài khoản do khách cung cấp khi hoàn tiền qua chuyển khoản. Giữ số tài khoản dạng VARCHAR (không làm mất số 0 đầu). PHP yêu cầu đủ ba trường nếu khách chọn phương thức chuyển khoản, xác thực và giới hạn quyền xem/sửa; chỉ admin thực hiện hoàn tiền. Không đưa số TK vào log, email công khai, dữ liệu mẫu hay Git. Giữ quy tắc chủ đơn, sản phẩm, số lượng, ảnh, thời hạn 7 ngày, trạng thái đơn và phân quyền.
 - **Báo có hàng lại:** `restock_alerts` theo `variant_id` vì TV5 quản lý inventory/stock_receipts theo biến thể; `user_id` tới users, lấy email từ tài khoản. `UNIQUE(user_id,variant_id)` tránh đăng ký trùng. Trạng thái `pending`, `notified`, `cancelled`. Chỉ chuyển notified và ghi notified_at khi gửi email thành công; thất bại để pending để xử lý lại. Khi đăng ký lại đưa trạng thái về pending, requested_at về thời điểm hiện tại và notified_at về NULL. Không chuyển tự động sang cancelled sau khi gửi. Phạm vi hiện tại là khách có tài khoản.
 - **FAQ/Cẩm nang:** giữ FULLTEXT(title,content). PHP dùng MATCH…AGAINST kết hợp LIKE với tham số PDO (đặc biệt từ ngắn, ví dụ “bé”, “mũ”, hoặc stopword), lọc bài published và published_at <= NOW(). Escape wildcard %/_ khi tìm văn bản literal; bind riêng tham số mỗi vị trí để tránh lỗi PDO native. Chưa triển khai UI/tìm kiếm trong PR schema.
-- **Email Brevo (hạn 30/12):** giữ chữ ký `send_mail(string $to,string $subject,string $html):bool`; API key lấy từ env, tuyệt đối không ghi vào Git. Test cURL nếu có, fallback HTTPS stream_context khi PHP thiếu extension cURL, bật xác thực TLS và timeout; chỉ trả true với phản hồi API thành công, kiểm thử email nhận thực tế ở hộp thử được phép. Chưa triển khai hàm ở PR schema này.
+- **Email Brevo (hạn 30/12):** `send_mail(string $to,string $subject,string $html):bool` đã triển khai trong `functions.php`, nhận cấu hình `BREVO_API_KEY`, `MAIL_FROM`, `MAIL_FROM_NAME` từ `env()`. Dùng cURL nếu có, HTTPS stream fallback nếu thiếu cURL. HTTP 201 + messageId là Brevo chấp nhận thư, không phải xác nhận đã vào Inbox. Không log token, email, API key, HTML; không tự POST lại khi timeout.
+- TV3: gọi chữ ký hiện tại cho xác minh email và quên mật khẩu. TV3 cần kiểm tra giá trị false và giữ phản hồi công khai nhất quán (không lộ tài khoản có tồn tại); cấu hình `APP_URL` phải đúng để link xác minh/reset mở được.
+- `notify_order_status()` vẫn thuộc phạm vi tuần 3, chưa được triển khai gửi thông báo đơn hàng.
 
 ## Hợp đồng tích hợp cho TV5 và TV1
 
@@ -23,20 +25,11 @@ FROM restock_alerts WHERE status = 'pending' GROUP BY variant_id;
 ```
 Công việc “Phiếu PDF, báo có hàng lại” hạn 11/01 (phụ thuộc phiếu nhập TV5).
 
-## Khóa ngoại tới TV2: trạng thái ngày 27/12
+## Khóa ngoại tới TV2: đã hoàn tất 29/12
 
-TV2 đã hoàn chỉnh schema tại commit `2b0180e` và đã merge **main** `4d613a3`. `products.id` và `product_variants.id` đều INT UNSIGNED, PK, InnoDB. Nhưng **dev** `bd1e5c2` chưa chứa file `app/modules/sanpham/database.sql`. PR #2 vẫn target dev. Vì vậy tạm giữ khóa ngoại logic cho reviews.product_id và restock_alerts.variant_id, kiểm tra tồn tại và đúng quan hệ trong PHP. Không tự đưa mã TV2 vào PR TV6.
+Tại commit main/dev `982c978`, cả `products.id` và `product_variants.id` đều INT UNSIGNED, PK, InnoDB. Hai FK vật lý đã có trong database.sql: `fk_tv6_reviews_product` và `fk_tv6_restock_variant` (ON DELETE RESTRICT). Ghi chú "FK logic" cũ đã sửa và bổ sung mô tả của 4 bảng.
 
-Sau khi TV2 được tích hợp vào dev, xác minh schema thật qua SHOW CREATE TABLE rồi thêm hai constraint vào CREATE TABLE tương ứng trong database.sql để lần import mới có FK. Với database đã tạo bảng, kiểm tra bản ghi mồ côi trước khi ALTER, chỉ thực thi khi không còn mồ côi và constraint chưa tồn tại:
-
-```sql
-SELECT r.id FROM reviews r LEFT JOIN products p ON p.id = r.product_id WHERE p.id IS NULL;
-SELECT a.id FROM restock_alerts a LEFT JOIN product_variants v ON v.id = a.variant_id WHERE v.id IS NULL;
-ALTER TABLE reviews ADD CONSTRAINT fk_tv6_reviews_product
-  FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE RESTRICT;
-ALTER TABLE restock_alerts ADD CONSTRAINT fk_tv6_restock_variant
-  FOREIGN KEY (variant_id) REFERENCES product_variants(id) ON DELETE RESTRICT;
-```
+**Quan trọng:** CREATE TABLE IF NOT EXISTS không tự nâng cấp cấu trúc bảng đã tồn tại. Trên DB hiện dùng, chạy `check_schema.sql` để xem cột, index và FK (chỉ đọc thông tin schema). Nếu thiếu, sao lưu, kiểm tra orphan/trùng, phối hợp TV1 nâng cấp từng bước theo mục dưới; không dùng --fresh trên dữ liệu thật.
 
 ## Nâng cấp CSDL từ bản ngày 26/12
 
@@ -67,8 +60,17 @@ Sau đó dùng importer `php database/import.php --no-seed` để tạo bảng r
 2. Kiểm tra return_requests lưu được ba trường ngân hàng nullable và số tài khoản giữ số 0 đầu; kiểm tra quyền truy cập tại PHP, thời hạn đổi trả, ảnh bắt buộc.
 3. Thêm hai đăng ký cùng customer/variant bị chặn; pending/new variant được đếm đúng; notified bắt buộc notified_at, failed gửi email vẫn pending; đăng ký lại reset timestamp; TV5 nhập kho đúng variant.
 4. FAQ thử từ ngắn và từ dài; Brevo kiểm thử riêng cả cURL và stream fallback, xác nhận thư tới hộp thử.
-5. Khi TV2 vào dev, thử FK với product/variant không tồn tại (phải bị từ chối), kiểm tra toàn bộ schema và test entrypoint từ XAMPP.
+5. Thử FK với product/variant không tồn tại (phải bị từ chối); kiểm tra SHOW CREATE TABLE và nhập SQL trên DB thử.
 
-**Trạng thái:** đã đối chiếu tệp SQL thực tế trong PR #2 và schema TV2/TV4/TV5 bằng Git, kiểm tra tĩnh cấu trúc. Chưa chạy MariaDB/PHP trên máy thử (không có runtime); chưa xác nhận hoàn tất import, chức năng FAQ hay Brevo. Không chứa dữ liệu khách hoặc bí mật.
+**Trạng thái:** thiết kế CSDL giữ nguyên cấu trúc main/dev đã tích hợp, đổi comment rõ nghĩa; không thay đổi module khác. MariaDB 10.11.18: import đủ database.sql của các module theo đúng thứ tự (bootstrap trên DB thử cô lập), xác minh 4 bảng/12 FK, 6 test constraint âm đều chặn đúng; seed demo nạp 2 lần không trùng. Migration từ schema feature ngày 27/12 chạy 2 lần, đủ 12 FK. Bộ test offline PHP 8.2.32: 23/23 PASS với cURL, 23/23 PASS khi vô hiệu curl_init (stream fallback). Không có API key thật trong repo; chưa xác nhận thư thực tế đến hộp thư. Không đưa dữ liệu khách/bí mật vào Git.
+
+## Cấu hình gửi mail hợp lệ
+Đặt API key của nhóm và sender đã xác minh vào file .env riêng (không commit), dùng các biến đã có trong .env.example. Không sử dụng địa chỉ mặc định no-reply@pawhome.vn nếu nhóm chưa xác nhận quyền gửi địa chỉ đó. Sender không phải email khách hàng.
+- `php -l app/modules/sauban/functions.php`
+- `php tests/test_brevo_offline.php curl`
+- `php -d disable_functions=curl_init tests/test_brevo_offline.php stream`
+Test này mô phỏng HTTP response và kiểm lựa chọn transport, không gửi email thật. Khi nhóm cấp API key/sender đã xác minh, chạy `php tests/test_brevo_live.php --send <email-test-duoc-phep>` (gửi đúng 1 thư test) và xác nhận Inbox/Spam; không chia sẻ token reset trong log hoặc ảnh. Có thể thử lại bằng `php -d disable_functions=curl_init tests/test_brevo_live.php --send <email-test-duoc-phep>` để xác nhận fallback thật, chỉ khi nhóm cho phép.
+
+Bộ kiểm tra riêng: `check_schema.sql` chỉ đọc; `migrate_tv6_27_to_29.sql` dành riêng bản 27/12, kiểm orphan và backup trước; không chạy tự động. `tests/demo_seed_tv6.sql` chỉ cho DB demo/test đã có seed của nhóm, không phải dữ liệu nghiệp vụ thật. Không đưa file demo vào seed mặc định.
 
 Tham khảo: [MariaDB JSON](https://mariadb.com/docs/server/reference/data-types/string-data-types/json), [MariaDB ALTER TABLE](https://mariadb.com/docs/server/reference/sql-statements/data-definition/alter/alter-table), [Brevo transactional email](https://developers.brevo.com/reference/send-transac-email).

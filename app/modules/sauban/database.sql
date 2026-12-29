@@ -1,5 +1,6 @@
 -- PawHome | TV6 - Sau bán & nội dung
--- Cập nhật theo góp ý ngày 27/12/2026 | MariaDB 10.11 / XAMPP
+-- Bản chính thức thiết kế CSDL TV6 — rà soát 29/12/2026 | MariaDB 10.11 / XAMPP
+-- Nền main/dev 982c978: đã tích hợp schema TV2. Dùng migration riêng nếu bảng cũ đã tồn tại.
 -- Đặt tại app/modules/sauban/database.sql; importer nhóm nạp sau TV3, TV2, TV4, TV5.
 -- Không chứa dữ liệu khách, DROP, CREATE DATABASE hoặc tắt FK.
 -- Đã đối chiếu đầy đủ FK vật lý tới users (TV3), products/product_variants (TV2) và orders/order_items (TV4).
@@ -53,7 +54,7 @@ CREATE TABLE IF NOT EXISTS `return_requests` (
         `refund_reference` IS NOT NULL AND CHAR_LENGTH(TRIM(`refund_reference`)) > 0)
   ),
   CONSTRAINT `ck_tv6_returns_refund_amount` CHECK (`refund_amount` IS NULL OR `refund_amount` >= 0)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Yêu cầu đổi trả và theo dõi hoàn tiền theo dòng đơn';
 
 CREATE TABLE IF NOT EXISTS `reviews` (
   `id` int(10) UNSIGNED NOT NULL AUTO_INCREMENT,
@@ -81,7 +82,7 @@ CREATE TABLE IF NOT EXISTS `reviews` (
   CONSTRAINT `ck_tv6_reviews_rating` CHECK (`rating` BETWEEN 1 AND 5),
   CONSTRAINT `ck_tv6_reviews_images` CHECK (`images` IS NULL OR JSON_TYPE(`images`) = 'ARRAY'),
   CONSTRAINT `ck_tv6_reviews_hidden` CHECK (`status` <> 'hidden' OR (`hidden_by` IS NOT NULL AND `hidden_at` IS NOT NULL))
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Đánh giá sản phẩm theo từng dòng hàng đã mua';
 
 CREATE TABLE IF NOT EXISTS `articles` (
   `id` int(10) UNSIGNED NOT NULL AUTO_INCREMENT,
@@ -108,14 +109,14 @@ CREATE TABLE IF NOT EXISTS `articles` (
   CONSTRAINT `ck_tv6_articles_slug` CHECK (CHAR_LENGTH(TRIM(`slug`)) > 0),
   CONSTRAINT `ck_tv6_articles_content` CHECK (CHAR_LENGTH(TRIM(`content`)) > 0),
   CONSTRAINT `ck_tv6_articles_publish` CHECK (`status` <> 'published' OR `published_at` IS NOT NULL)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Cẩm nang chăm sóc và câu hỏi thường gặp';
 
 -- Đăng ký theo biến thể (SKU) vì tồn kho TV5 quản lý theo variant_id.
 -- Mỗi khách một đăng ký cho mỗi biến thể; cho phép đăng ký lại sau notified/cancelled.
 CREATE TABLE IF NOT EXISTS `restock_alerts` (
   `id` int(10) UNSIGNED NOT NULL AUTO_INCREMENT,
   `user_id` int(10) UNSIGNED NOT NULL,
-  `variant_id` int(10) UNSIGNED NOT NULL COMMENT 'FK logic tới product_variants.id (TV2)',
+  `variant_id` int(10) UNSIGNED NOT NULL COMMENT 'FK vật lý tới product_variants.id (TV2)',
   `status` enum('pending','notified','cancelled') NOT NULL DEFAULT 'pending',
   `requested_at` datetime NOT NULL DEFAULT current_timestamp(),
   `notified_at` datetime DEFAULT NULL,
@@ -130,7 +131,7 @@ CREATE TABLE IF NOT EXISTS `restock_alerts` (
     (`status` = 'notified' AND `notified_at` IS NOT NULL)
     OR (`status` IN ('pending','cancelled') AND `notified_at` IS NULL)
   )
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Đăng ký nhận thông báo khi có hàng lại theo biến thể';
 
 -- Bảo đảm return_requests.order_id khớp order_items.order_id,
 -- user_id khớp orders.user_id, sản phẩm khớp dòng đơn, trạng thái
