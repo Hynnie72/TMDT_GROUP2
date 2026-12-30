@@ -1,3 +1,10 @@
+<?php
+/** @var bool $admin */
+/** @var int|null $balance */
+/** @var array<int, array<string, mixed>> $transactions */
+/** @var string $adjustmentKey */
+/** @var array<int, array<string, mixed>> $users */
+?>
 <section class="max-w-5xl mx-auto px-4 sm:px-6 py-8">
   <div class="rounded-3xl bg-white border border-orange-100 shadow-sm p-6 sm:p-8">
     <p class="text-xs font-bold uppercase tracking-wide text-paw-orange"><?= $admin ? 'Quản trị' : 'Tài khoản của bạn' ?></p>

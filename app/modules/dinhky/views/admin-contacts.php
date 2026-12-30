@@ -1,3 +1,6 @@
+<?php
+/** @var array<int, array<string, mixed>> $messages */
+?>
 <section class="max-w-6xl mx-auto px-4 sm:px-6 py-8">
   <div class="mb-5">
     <p class="text-xs font-bold uppercase tracking-wide text-paw-orange">Quản trị TV7</p>

@@ -1,3 +1,7 @@
+<?php
+/** @var array{code: string, reward_points: int, redemptions: array<int, array<string, mixed>>} $dashboard */
+/** @var array<int, array<string, mixed>> $addresses */
+?>
 <section class="max-w-5xl mx-auto px-4 sm:px-6 py-8">
   <div class="rounded-3xl bg-white border border-orange-100 shadow-sm p-6 sm:p-8">
     <p class="text-xs font-bold uppercase tracking-wide text-paw-orange">Ưu đãi thành viên</p>

@@ -1,3 +1,9 @@
+<?php
+/** @var int|null $userId */
+/** @var array<int, array<string, mixed>> $variants */
+/** @var array<int, array<string, mixed>> $addresses */
+/** @var array<int, array<string, mixed>> $subscriptions */
+?>
 <section class="max-w-6xl mx-auto px-4 sm:px-6 py-8">
   <div class="rounded-3xl bg-white border border-orange-100 shadow-sm p-6 sm:p-8">
     <p class="text-xs font-bold uppercase tracking-wide text-paw-orange">Tiện lợi cho thú cưng</p>
