@@ -21,7 +21,10 @@ function tk_token(int $userId, string $type, int $minutes, string $path): string
     send_mail((string) $to, $type === 'verify_email' ? 'Xác minh email PawHome' : 'Đặt lại mật khẩu PawHome',
         '<p><a href="' . e($link) . '">Bấm vào đây để tiếp tục</a></p>');
     $host = parse_url('http://' . ($_SERVER['HTTP_HOST'] ?? ''), PHP_URL_HOST);
-    $local = config('app.debug') && in_array($host, ['localhost', '127.0.0.1'], true);
+    // Kiểm tra cả IP thật của người gửi, vì header Host có thể bị giả mạo
+    $local = config('app.debug')
+        && in_array($_SERVER['REMOTE_ADDR'] ?? '', ['127.0.0.1', '::1'], true)
+        && in_array($host, ['localhost', '127.0.0.1'], true);
     return $local ? tk_url($path . '?token=' . $token) : '';
 }
 function tk_find_token(string $type): array|false {

@@ -9,20 +9,110 @@ function thanhtoan_db(): PDO
 }
 
 /**
- * Đảm bảo session đã bật (trừ môi trường CLI) và trả về user_id + session_id.
+ * Xác định chủ giỏ hàng: user_id (đã đăng nhập) hoặc mã giỏ khách (chưa đăng nhập).
+ *
+ * - Khách chưa đăng nhập dùng mã ngẫu nhiên lưu trong session ($_SESSION['_cart_token'])
+ *   thay vì session_id(): khi đăng nhập TV3 gọi session_regenerate_id() làm đổi session_id,
+ *   nếu dùng session_id() khách sẽ mất giỏ hàng.
+ * - Khi khách vừa đăng nhập, giỏ hàng tạm được gộp tự động vào giỏ của tài khoản.
+ * - Khóa 'session_id' được giữ nguyên tên để tương thích với create_order().
  */
 function thanhtoan_cart_owner(): array
 {
-    if (!is_cli() && session_status() === PHP_SESSION_NONE) {
+    if (is_cli()) {
+        return ['user_id' => null, 'session_id' => ''];
+    }
+    if (session_status() === PHP_SESSION_NONE) {
         session_start();
     }
 
-    $userId = $_SESSION['user']['id'] ?? $_SESSION['user_id'] ?? null;
+    $user = function_exists('current_user') ? current_user() : ($_SESSION['user'] ?? null);
+    $userId = isset($user['id']) ? (int) $user['id'] : null;
 
-    return [
-        'user_id'    => $userId !== null ? (int) $userId : null,
-        'session_id' => !is_cli() ? session_id() : '',
-    ];
+    if ($userId !== null) {
+        // Vừa đăng nhập mà còn giỏ hàng tạm → gộp vào giỏ tài khoản
+        if (!empty($_SESSION['_cart_token'])) {
+            thanhtoan_merge_guest_cart($userId, (string) $_SESSION['_cart_token']);
+            unset($_SESSION['_cart_token']);
+        }
+        return ['user_id' => $userId, 'session_id' => ''];
+    }
+
+    if (empty($_SESSION['_cart_token']) || !is_string($_SESSION['_cart_token'])) {
+        $_SESSION['_cart_token'] = bin2hex(random_bytes(16));
+    }
+    return ['user_id' => null, 'session_id' => $_SESSION['_cart_token']];
+}
+
+/**
+ * Gộp giỏ hàng tạm của khách (theo mã giỏ) vào giỏ của tài khoản sau khi đăng nhập.
+ * Trùng sản phẩm thì cộng dồn số lượng (tối đa 99 / dòng).
+ */
+function thanhtoan_merge_guest_cart(int $userId, string $guestToken): void
+{
+    if ($userId <= 0 || $guestToken === '') {
+        return;
+    }
+
+    $pdo = null;
+    $startedTx = false;
+    try {
+        $pdo = thanhtoan_db();
+        $stmt = $pdo->prepare("SELECT variant_id, quantity FROM cart_items WHERE session_id = :sid AND user_id IS NULL");
+        $stmt->execute([':sid' => $guestToken]);
+        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        if (!$rows) {
+            return;
+        }
+
+        $startedTx = !$pdo->inTransaction();
+        if ($startedTx) {
+            $pdo->beginTransaction();
+        }
+
+        $upsert = $pdo->prepare(
+            "INSERT INTO cart_items (user_id, session_id, variant_id, quantity)
+             VALUES (:uid, NULL, :vid, :qty)
+             ON DUPLICATE KEY UPDATE quantity = LEAST(quantity + VALUES(quantity), 99)"
+        );
+        foreach ($rows as $row) {
+            $upsert->execute([
+                ':uid' => $userId,
+                ':vid' => (int) $row['variant_id'],
+                ':qty' => min(99, max(1, (int) $row['quantity'])),
+            ]);
+        }
+
+        $pdo->prepare("DELETE FROM cart_items WHERE session_id = :sid AND user_id IS NULL")
+            ->execute([':sid' => $guestToken]);
+
+        if ($startedTx) {
+            $pdo->commit();
+        }
+    } catch (Throwable $e) {
+        if ($startedTx && $pdo instanceof PDO && $pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        error_log('[PawHome TV4] merge cart: ' . $e->getMessage());
+    }
+}
+
+/**
+ * Phí giao hàng nội thành theo tạm tính của giỏ.
+ *  - Giỏ trống: 0₫
+ *  - Tạm tính >= FREESHIP_THRESHOLD (mặc định 400.000₫): miễn phí
+ *  - Còn lại: SHIPPING_FEE (mặc định 25.000₫)
+ * Dùng chung cho trang giỏ hàng và trang thanh toán để số liệu luôn khớp.
+ */
+function cart_shipping_fee(int|float $subtotal): int
+{
+    if ($subtotal <= 0) {
+        return 0;
+    }
+    $threshold = (int) config('store.freeship_threshold', 400000);
+    $fee = max(0, (int) config('store.shipping_fee', 25000));
+
+    return ($threshold > 0 && $subtotal >= $threshold) ? 0 : $fee;
 }
 
 // Tạo đơn hàng mới, trả về id đơn hàng (0 = thất bại / chưa tạo)
@@ -297,7 +387,11 @@ function cart_count(): int
     }
 }
 
-// Thêm biến thể sản phẩm vào giỏ (TV2 gọi ở trang chi tiết sản phẩm)
+/**
+ * Thêm biến thể sản phẩm vào giỏ (TV2 có thể gọi ở trang chi tiết sản phẩm).
+ * Có kiểm tra biến thể còn bán, tồn kho (TV5) và giới hạn 99 / dòng.
+ * Cần thông báo chi tiết thì dùng trực tiếp (new CartService())->add(...).
+ */
 function add_to_cart(int $variantId, int $qty = 1): bool
 {
     if ($variantId <= 0 || $qty <= 0) {
@@ -305,38 +399,9 @@ function add_to_cart(int $variantId, int $qty = 1): bool
     }
 
     try {
-        $pdo = thanhtoan_db();
-        $owner = thanhtoan_cart_owner();
-
-        if ($owner['user_id'] !== null) {
-            $stmt = $pdo->prepare(
-                "INSERT INTO cart_items (user_id, session_id, variant_id, quantity)
-                 VALUES (:uid, NULL, :vid, :qty)
-                 ON DUPLICATE KEY UPDATE quantity = quantity + VALUES(quantity)"
-            );
-            return $stmt->execute([
-                ':uid' => $owner['user_id'],
-                ':vid' => $variantId,
-                ':qty' => $qty,
-            ]);
-        }
-
-        if ($owner['session_id'] === '') {
-            return false;
-        }
-
-        $stmt = $pdo->prepare(
-            "INSERT INTO cart_items (user_id, session_id, variant_id, quantity)
-             VALUES (NULL, :sid, :vid, :qty)
-             ON DUPLICATE KEY UPDATE quantity = quantity + VALUES(quantity)"
-        );
-        return $stmt->execute([
-            ':sid' => $owner['session_id'],
-            ':vid' => $variantId,
-            ':qty' => $qty,
-        ]);
+        return (new CartService())->add($variantId, $qty)['ok'];
     } catch (Throwable $e) {
-        error_log($e->getMessage());
+        error_log('[PawHome TV4] add_to_cart: ' . $e->getMessage());
         return false;
     }
 }
