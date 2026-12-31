@@ -102,6 +102,10 @@ class HoSoController extends Controller
             tk_q('UPDATE pets SET name = ?, species = ?, birth_date = ?, weight_kg = ? WHERE id = ? AND user_id = ?',
                 [$name, $species, $birth, $weight, $id, $uid]);
         } else {
+            $petCount = (int) tk_q('SELECT COUNT(*) FROM pets WHERE user_id = ?', [$uid])->fetchColumn();
+            if ($petCount >= 5) {
+                $this->done(false, 'Mỗi tài khoản chỉ lưu tối đa 5 hồ sơ thú cưng.');
+            }
             tk_q('INSERT INTO pets (user_id, name, species, birth_date, weight_kg) VALUES (?, ?, ?, ?, ?)',
                 [$uid, $name, $species, $birth, $weight]);
         }
