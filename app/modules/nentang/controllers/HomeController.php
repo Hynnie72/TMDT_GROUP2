@@ -23,6 +23,21 @@ class HomeController extends Controller
         ]);
     }
 
+    public function adminHome(): void
+    {
+        if (!is_logged_in()) {
+            $this->redirect('/dang-nhap');
+        }
+        $role = current_role();
+        if ($role === 'admin') {
+            $this->redirect('/admin/nguoi-dung');
+        }
+        if ($role === 'staff') {
+            $this->redirect('/quan-ly/don-hang');
+        }
+        $this->redirect('/');
+    }
+
     public function uiKitAdmin(): void
     {
         $this->view('nentang/ui_kit_admin', [

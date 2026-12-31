@@ -479,8 +479,8 @@ $searchQuery = $_GET['q'] ?? '';
             <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" d="<?= $bi['icon'] ?>"/>
             </svg>
-            <?php if (!empty($bi['badge']) && $bi['badge'] > 0): ?>
-              <span class="absolute -top-1.5 -right-2 min-w-[16px] h-4 px-1 rounded-full bg-paw-orange text-white text-[10px] font-bold inline-flex items-center justify-center"><?= (int) $bi['badge'] ?></span>
+            <?php if (array_key_exists('badge', $bi)): $bCount = (int) $bi['badge']; ?>
+              <span data-cart-badge class="absolute -top-1.5 -right-2 min-w-[16px] h-4 px-1 rounded-full bg-paw-orange text-white text-[10px] font-bold inline-flex items-center justify-center <?= $bCount > 0 ? '' : 'hidden' ?>"><?= $bCount ?></span>
             <?php endif ?>
           </span>
           <span><?= e($bi['label']) ?></span>

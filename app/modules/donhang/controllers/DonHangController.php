@@ -20,7 +20,7 @@ class DonHangController extends Controller
         $this->staff(); $s = (string) ($_GET['status'] ?? ''); $k = trim((string) ($_GET['q'] ?? ''));
         $where = '1'; $p = [];
         if ($s !== '') { $where .= ' AND o.order_status=?'; $p[] = $s; }
-        if ($k !== '') { $where .= ' AND (o.order_code LIKE ? OR o.recipient_phone LIKE ? OR o.recipient_name LIKE ?)'; array_push($p, "%$k%", "%$k%", "%$k%"); }
+        if ($k !== '') { $esc = addcslashes($k, '\\%_'); $where .= " AND (o.order_code LIKE ? ESCAPE '\\\\' OR o.recipient_phone LIKE ? ESCAPE '\\\\' OR o.recipient_name LIKE ? ESCAPE '\\\\')"; array_push($p, "%$esc%", "%$esc%", "%$esc%"); }
         $this->orders('staff', (new DonHang())->list($where, $p), 'layout_admin');
     }
     public function status(): void { $this->staff(); $this->run(fn() => (new DonHang())->changeStatus((int) $_POST['id'], (string) $_POST['to'], (string) ($_POST['reason'] ?? '')), 'Đã cập nhật đơn.', '/quan-ly/don-hang'); }
