@@ -53,9 +53,27 @@ class SubscriptionController extends Controller
                 (int) $id,
                 (string) ($_POST['status'] ?? ''),
                 (int) ($_POST['address_id'] ?? 0),
-                (string) ($_POST['payment_method'] ?? '')
+                (string) ($_POST['payment_method'] ?? ''),
+                (int) ($_POST['interval_weeks'] ?? 0)
             );
             flash('success', 'Đã cập nhật gói định kỳ.');
+        } catch (DomainException $e) {
+            flash('error', $e->getMessage());
+        }
+        $this->redirect('/goi-dinh-ky');
+    }
+
+    public function skipNextCycle(string $id): void
+    {
+        $userId = $this->userId();
+        $this->requireCsrf();
+        try {
+            (new SubscriptionModel())->skipNextCycle(
+                $userId,
+                (int) $id,
+                (string) ($_POST['expected_next_order_at'] ?? '')
+            );
+            flash('success', 'Đã bỏ kỳ giao kế tiếp.');
         } catch (DomainException $e) {
             flash('error', $e->getMessage());
         }

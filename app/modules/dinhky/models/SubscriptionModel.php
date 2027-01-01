@@ -111,54 +111,146 @@ class SubscriptionModel
         int $subscriptionId,
         string $status,
         int $addressId,
-        string $paymentMethod
+        string $paymentMethod,
+        int $intervalWeeks
     ): void {
         if (!in_array($status, ['active', 'paused', 'cancelled'], true)
-            || !in_array($paymentMethod, ['cod', 'vnpay'], true)) {
-            throw new DomainException('Trạng thái hoặc phương thức thanh toán không hợp lệ.');
+            || !in_array($paymentMethod, ['cod', 'vnpay'], true)
+            || !isset(self::DISCOUNT_BY_INTERVAL[$intervalWeeks])) {
+            throw new DomainException('Trạng thái, chu kỳ hoặc phương thức thanh toán không hợp lệ.');
         }
 
-        $stmt = $this->db->prepare('SELECT status, address_id FROM subscriptions WHERE id = ? AND user_id = ?');
-        $stmt->execute([$subscriptionId, $userId]);
-        $current = $stmt->fetch();
-        if (!$current) {
-            throw new DomainException('Không tìm thấy gói định kỳ.');
-        }
-        if ($current['status'] === 'cancelled' && $status !== 'cancelled') {
-            throw new DomainException('Gói đã hủy không thể kích hoạt lại.');
-        }
-
-        if ($addressId > 0) {
-            $address = $this->db->prepare('SELECT id FROM addresses WHERE id = ? AND user_id = ?');
-            $address->execute([$addressId, $userId]);
-            if (!$address->fetchColumn()) {
-                throw new DomainException('Hãy chọn địa chỉ giao hàng thuộc tài khoản của bạn.');
+        $this->db->beginTransaction();
+        try {
+            $stmt = $this->db->prepare(
+                'SELECT status, address_id FROM subscriptions WHERE id = ? AND user_id = ? FOR UPDATE'
+            );
+            $stmt->execute([$subscriptionId, $userId]);
+            $current = $stmt->fetch();
+            if (!$current) {
+                throw new DomainException('Không tìm thấy gói định kỳ.');
             }
-        } elseif ($status === 'active' && empty($current['address_id'])) {
-            throw new DomainException('Hãy thêm địa chỉ giao hàng trước khi kích hoạt lại gói.');
-        }
-        $resolvedAddressId = $addressId > 0 ? $addressId : $current['address_id'];
+            if ($current['status'] === 'cancelled' && $status !== 'cancelled') {
+                throw new DomainException('Gói đã hủy không thể kích hoạt lại.');
+            }
 
-        $update = $this->db->prepare(
-            'UPDATE subscriptions
-             SET status = ?,
-                 address_id = ?,
-                 payment_method = ?,
-                 paused_at = IF(? = ?, COALESCE(paused_at, NOW()), NULL),
-                 cancelled_at = IF(? = ?, COALESCE(cancelled_at, NOW()), NULL)
-             WHERE id = ? AND user_id = ?'
-        );
-        $update->execute([
-            $status,
-            $resolvedAddressId,
-            $paymentMethod,
-            $status,
-            'paused',
-            $status,
-            'cancelled',
-            $subscriptionId,
-            $userId,
-        ]);
+            if ($addressId > 0) {
+                $address = $this->db->prepare('SELECT id FROM addresses WHERE id = ? AND user_id = ?');
+                $address->execute([$addressId, $userId]);
+                if (!$address->fetchColumn()) {
+                    throw new DomainException('Hãy chọn địa chỉ giao hàng thuộc tài khoản của bạn.');
+                }
+            } elseif ($status === 'active' && empty($current['address_id'])) {
+                throw new DomainException('Hãy thêm địa chỉ giao hàng trước khi kích hoạt lại gói.');
+            }
+            $resolvedAddressId = $addressId > 0 ? $addressId : $current['address_id'];
+
+            $update = $this->db->prepare(
+                'UPDATE subscriptions
+                 SET status = ?,
+                     address_id = ?,
+                     payment_method = ?,
+                     interval_weeks = ?,
+                     discount_percent = ?,
+                     paused_at = IF(? = ?, COALESCE(paused_at, NOW()), NULL),
+                     cancelled_at = IF(? = ?, COALESCE(cancelled_at, NOW()), NULL)
+                 WHERE id = ? AND user_id = ?'
+            );
+            $update->execute([
+                $status,
+                $resolvedAddressId,
+                $paymentMethod,
+                $intervalWeeks,
+                self::DISCOUNT_BY_INTERVAL[$intervalWeeks],
+                $status,
+                'paused',
+                $status,
+                'cancelled',
+                $subscriptionId,
+                $userId,
+            ]);
+            $this->db->commit();
+        } catch (Throwable $e) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            throw $e;
+        }
+    }
+
+    public function skipNextCycle(int $userId, int $subscriptionId, string $expectedNextOrderAt): void
+    {
+        if ($userId <= 0 || $subscriptionId <= 0 || $expectedNextOrderAt === '') {
+            throw new DomainException('Không xác định được kỳ giao cần bỏ.');
+        }
+
+        $this->db->beginTransaction();
+        try {
+            $stmt = $this->db->prepare(
+                'SELECT status, interval_weeks, next_order_at,
+                        next_order_at <= NOW() AS is_due
+                 FROM subscriptions
+                 WHERE id = ? AND user_id = ?
+                 FOR UPDATE'
+            );
+            $stmt->execute([$subscriptionId, $userId]);
+            $subscription = $stmt->fetch();
+            if (!$subscription) {
+                throw new DomainException('Không tìm thấy gói định kỳ.');
+            }
+            if ($subscription['status'] !== 'active') {
+                throw new DomainException('Chỉ có thể bỏ kỳ của gói đang hoạt động.');
+            }
+            if ((string) $subscription['next_order_at'] !== $expectedNextOrderAt) {
+                throw new DomainException('Lịch gói đã thay đổi. Tải lại trang rồi thử lại.');
+            }
+            if ((int) $subscription['is_due'] === 1) {
+                throw new DomainException('Kỳ giao đã đến hạn và không thể bỏ.');
+            }
+
+            $cycleDate = (new DateTimeImmutable($subscription['next_order_at']))->format('Y-m-d');
+            $cycleStmt = $this->db->prepare(
+                'SELECT id, status, order_id FROM subscription_cycles
+                 WHERE subscription_id = ? AND cycle_date = ?
+                 FOR UPDATE'
+            );
+            $cycleStmt->execute([$subscriptionId, $cycleDate]);
+            $cycle = $cycleStmt->fetch();
+            if ($cycle && ($cycle['order_id'] !== null
+                || in_array($cycle['status'], ['order_created', 'paid'], true))) {
+                throw new DomainException('Kỳ giao này đã được xử lý nên không thể bỏ.');
+            }
+            if ($cycle && $cycle['status'] === 'skipped') {
+                throw new DomainException('Kỳ giao này đã được bỏ.');
+            }
+
+            if ($cycle) {
+                $this->db->prepare(
+                    "UPDATE subscription_cycles
+                     SET status = 'skipped', closed_at = NOW()
+                     WHERE id = ?"
+                )->execute([(int) $cycle['id']]);
+            } else {
+                $this->db->prepare(
+                    "INSERT INTO subscription_cycles
+                        (subscription_id, cycle_date, status, closed_at)
+                     VALUES (?, ?, 'skipped', NOW())"
+                )->execute([$subscriptionId, $cycleDate]);
+            }
+
+            $nextOrderAt = (new DateTimeImmutable($subscription['next_order_at']))
+                ->modify('+' . (int) $subscription['interval_weeks'] . ' weeks')
+                ->format('Y-m-d H:i:s');
+            $this->db->prepare(
+                'UPDATE subscriptions SET next_order_at = ? WHERE id = ? AND user_id = ?'
+            )->execute([$nextOrderAt, $subscriptionId, $userId]);
+            $this->db->commit();
+        } catch (Throwable $e) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            throw $e;
+        }
     }
 
     public function processDue(int $limit = 50): int
@@ -236,6 +328,15 @@ class SubscriptionModel
             );
             $cycleLookup->execute([$subscriptionId, $cycleDate]);
             $existingCycle = $cycleLookup->fetch();
+            if ($existingCycle && $existingCycle['status'] === 'skipped') {
+                $next = (new DateTimeImmutable($subscription['next_order_at']))
+                    ->modify('+' . (int) $subscription['interval_weeks'] . ' weeks')
+                    ->format('Y-m-d H:i:s');
+                $this->db->prepare('UPDATE subscriptions SET next_order_at = ? WHERE id = ?')
+                    ->execute([$next, $subscriptionId]);
+                $this->db->commit();
+                return false;
+            }
             if ($existingCycle && $existingCycle['order_id'] !== null) {
                 $next = (new DateTimeImmutable('now'))
                     ->modify('+' . (int) $subscription['interval_weeks'] . ' weeks')
