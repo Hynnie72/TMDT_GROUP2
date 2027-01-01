@@ -29,8 +29,8 @@ if ($photo === '') {
   </div>
   <div class="p-4">
     <a href="<?= e(url('/danh-muc/' . $product['category_slug'])) ?>" class="text-xs text-paw-mint-dark hover:underline"><?= e($product['category_name']) ?></a>
-    <h3 class="mt-1 font-bold leading-snug min-h-[3rem]"><?= e($product['name']) ?></h3>
+    <h3 class="mt-1 font-bold leading-snug min-h-[3rem]"><a class="hover:text-paw-orange" href="<?= e(url('/san-pham/' . $product['slug'])) ?>"><?= e($product['name']) ?></a></h3>
     <p class="mt-2 text-paw-orange font-extrabold">Từ <?= e(format_money($product['min_price'] ?? 0)) ?></p>
-    <p class="text-xs text-stone-500 mt-1">Chọn cỡ & đặt hàng ở trang chi tiết (02/01)</p>
+    <p class="text-xs text-stone-500 mt-1">Xem chi tiết, chọn cỡ và thêm vào giỏ</p>
   </div>
 </article>

@@ -99,4 +99,50 @@ class ProductCatalog
         $stmt->execute();
         return ['products' => $stmt->fetchAll(), 'total' => $total, 'page' => $page, 'pages' => $pages];
     }
+    /** Sản phẩm đang bán, trả về đúng 1 bản ghi theo slug. */
+    public function productBySlug(string $slug): ?array
+    {
+        $stmt = $this->db->prepare("SELECT p.*, c.name AS category_name, c.slug AS category_slug, c.size_guide
+                                    FROM products p
+                                    JOIN product_categories c ON c.id = p.category_id
+                                    WHERE p.slug = :slug AND p.is_active = 1 AND c.is_active = 1 LIMIT 1");
+        $stmt->execute(['slug' => $slug]);
+        return $stmt->fetch(PDO::FETCH_ASSOC) ?: null;
+    }
+
+    /** Giá từng biến thể và tồn kho, an toàn cả khi chưa có bảng inventory. */
+    public function variantsForProduct(int $productId): array
+    {
+        $hasInventory = $this->db->query("SHOW TABLES LIKE 'inventory'")->fetchColumn() !== false;
+        $join = $hasInventory ? 'LEFT JOIN inventory inv ON inv.variant_id = v.id' : '';
+        $stockCols = $hasInventory ? 'inv.on_hand, inv.held' : 'NULL AS on_hand, NULL AS held';
+        $sql = "SELECT v.id, v.sku, v.variant_name, v.size_label, v.weight_value, v.weight_unit, v.price,
+                       v.image, {$stockCols},
+                       CASE WHEN v.sale_price IS NOT NULL
+                             AND (v.sale_start_at IS NULL OR v.sale_start_at <= NOW())
+                             AND (v.sale_end_at IS NULL OR v.sale_end_at >= NOW())
+                       THEN v.sale_price ELSE v.price END AS selling_price
+                FROM product_variants v {$join}
+                WHERE v.product_id = :pid AND v.is_active = 1
+                ORDER BY v.sort_order ASC, v.id ASC";
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute(['pid' => $productId]);
+        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        foreach ($rows as &$row) {
+            $row['id'] = (int)$row['id'];
+            $row['price'] = (int)$row['price'];
+            $row['selling_price'] = (int)$row['selling_price'];
+            // TV4 coi biến thể chưa có dòng inventory là chưa quản lý kho (mua tối đa 99).
+            $row['available'] = $row['on_hand'] === null ? null : max(0, (int)$row['on_hand'] - (int)$row['held']);
+        }
+        unset($row);
+        return $rows;
+    }
+
+    public function imagesForProduct(int $productId): array
+    {
+        $stmt = $this->db->prepare('SELECT image_url FROM product_images WHERE product_id = :pid ORDER BY sort_order ASC, id ASC');
+        $stmt->execute(['pid' => $productId]);
+        return array_column($stmt->fetchAll(PDO::FETCH_ASSOC), 'image_url');
+    }
 }

@@ -47,4 +47,30 @@ class CatalogController extends Controller
             'result' => $result,
         ]);
     }
+    /** Trang chi tiết sản phẩm, dùng biến thể và tồn kho TV5. */
+    public function detail(string $slug): void
+    {
+        $catalog = new ProductCatalog();
+        $product = $catalog->productBySlug($slug);
+        if ($product === null) {
+            http_response_code(404);
+            $this->view('404', ['title' => 'Không tìm thấy sản phẩm']);
+            return;
+        }
+        $variants = $catalog->variantsForProduct((int)$product['id']);
+        $this->view('sanpham/detail', [
+            'title' => ($product['meta_title'] ?: $product['name']) . ' – PawHome',
+            'meta_description' => $product['meta_description'] ?: ($product['short_description'] ?? ''),
+            'og_image' => $product['og_image'] ?? '',
+            'breadcrumbs' => [
+                ['label' => 'Trang chủ', 'url' => '/'],
+                ['label' => 'Danh mục', 'url' => '/danh-muc'],
+                ['label' => $product['category_name'], 'url' => '/danh-muc/' . $product['category_slug']],
+                ['label' => $product['name']],
+            ],
+            'product' => $product,
+            'variants' => $variants,
+            'images' => $catalog->imagesForProduct((int)$product['id']),
+        ]);
+    }
 }
