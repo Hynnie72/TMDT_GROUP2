@@ -25,6 +25,38 @@ class ProductCatalog
         return $stmt->fetch() ?: null;
     }
 
+    /** Chuẩn hóa từ khóa tiếng Việt sang ASCII; xử lý riêng đ/Đ. */
+    public static function normalizeSearch(string $value): string
+    {
+        $value = str_replace(['đ', 'Đ'], ['d', 'D'], trim($value));
+        if (class_exists('Normalizer')) {
+            $value = Normalizer::normalize($value, Normalizer::FORM_D) ?: $value;
+            $value = preg_replace('/\p{Mn}+/u', '', $value) ?? $value;
+        }
+        $ascii = iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $value);
+        if ($ascii !== false) $value = $ascii;
+        $value = strtolower($value);
+        $value = preg_replace('/[^a-z0-9 ]+/', ' ', $value) ?? '';
+        return trim(preg_replace('/\s+/', ' ', $value) ?? '');
+    }
+
+    /** Gợi ý tối đa 7 sản phẩm khi nhập từ khóa; chỉ lấy hàng đang hiển thị. */
+    public function suggestions(string $query): array
+    {
+        $normalized = self::normalizeSearch(mb_substr($query, 0, 100));
+        if (strlen($normalized) < 2) return [];
+        $like = '%' . addcslashes($normalized, '\\%_') . '%';
+        $sql = "SELECT p.name, p.slug FROM products p
+                JOIN product_categories c ON c.id = p.category_id
+                WHERE p.is_active = 1 AND c.is_active = 1
+               AND p.search_text LIKE :term ESCAPE '\\\\'
+ORDER BY CASE WHEN p.search_text LIKE :prefix ESCAPE '\\\\' THEN 0 ELSE 1 END,
+                         p.name ASC LIMIT 7";
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute(['term' => $like, 'prefix' => addcslashes($normalized, '\\%_') . '%']);
+        return $stmt->fetchAll();
+    }
+
     /** Giá thấp nhất của biến thể đang kích hoạt; chưa phải dữ liệu tồn kho của TV5. */
     private function priceSql(): string
     {
@@ -52,10 +84,10 @@ class ProductCatalog
         }
         $query = trim((string)($filters['q'] ?? ''));
         if ($query !== '') {
-            $escaped = addcslashes(mb_substr($query, 0, 100), '\\%_');
+            $escaped = addcslashes(self::normalizeSearch(mb_substr($query, 0, 100)), '\\%_');
             $where[] = "(p.search_text LIKE :search_term ESCAPE '\\\\' OR p.name LIKE :name_term ESCAPE '\\\\')";
             $params['search_term'] = '%' . $escaped . '%';
-            $params['name_term'] = '%' . $escaped . '%';
+            $params['name_term'] = '%' . addcslashes(mb_substr($query, 0, 100), '\\%_') . '%';
         }
         $size = trim((string)($filters['size'] ?? ''));
         if ($size !== '') {

@@ -7,6 +7,7 @@ class CatalogController extends Controller
         $this->view('sanpham/home', [
             'title' => 'PawHome – Phụ kiện và đồ dùng chó mèo TP.HCM',
             'meta_description' => 'Khám phá phụ kiện, đồ dùng chăm sóc chó mèo, chọn đúng cỡ và giao hàng nội thành TP.HCM.',
+            'scripts_extra' => $this->searchScript(),
             'categories' => $catalog->categories(),
             'featured' => $catalog->listing([], 1, 8)['products'],
         ]);
@@ -41,6 +42,7 @@ class CatalogController extends Controller
             'title' => ($category['name'] ?? 'Danh mục sản phẩm') . ' – PawHome',
             'meta_description' => $category['description'] ?? 'Danh mục phụ kiện và đồ dùng dành cho chó mèo.',
             'breadcrumbs' => [['label' => 'Trang chủ', 'url' => '/'], ['label' => $category['name'] ?? 'Danh mục']],
+            'scripts_extra' => $this->searchScript(),
             'category' => $category,
             'categories' => $catalog->categories(),
             'filters' => $filters,
@@ -68,9 +70,25 @@ class CatalogController extends Controller
                 ['label' => $product['category_name'], 'url' => '/danh-muc/' . $product['category_slug']],
                 ['label' => $product['name']],
             ],
+            'scripts_extra' => $this->searchScript(),
             'product' => $product,
             'variants' => $variants,
             'images' => $catalog->imagesForProduct((int)$product['id']),
         ]);
     }
+    /** Gợi ý tìm kiếm cho header và bộ lọc danh mục. */
+    public function suggest(): void
+    {
+        $query = trim((string)($_GET['q'] ?? ''));
+        if (mb_strlen($query) > 100) $query = mb_substr($query, 0, 100);
+        $items = (new ProductCatalog())->suggestions($query);
+        $this->json(['items' => $items]);
+    }
+
+    private function searchScript(): string
+    {
+        return '<script defer src="' . e(asset('js/tv2-search.js')) . '" data-suggest-url="'
+            . e(url('/goi-y-tim-kiem')) . '"></script>';
+    }
+
 }
