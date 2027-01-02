@@ -25,6 +25,46 @@ class ProductCatalog
         return $stmt->fetch() ?: null;
     }
 
+    /** Chuẩn hóa từ khóa tiếng Việt không dấu (không phụ thuộc ext-intl / iconv Windows). */
+    public static function normalizeSearch(string $value): string
+    {
+        $map = [
+            'à'=>'a','á'=>'a','ạ'=>'a','ả'=>'a','ã'=>'a','â'=>'a','ầ'=>'a','ấ'=>'a','ậ'=>'a','ẩ'=>'a','ẫ'=>'a',
+            'ă'=>'a','ằ'=>'a','ắ'=>'a','ặ'=>'a','ẳ'=>'a','ẵ'=>'a',
+            'è'=>'e','é'=>'e','ẹ'=>'e','ẻ'=>'e','ẽ'=>'e','ê'=>'e','ề'=>'e','ế'=>'e','ệ'=>'e','ể'=>'e','ễ'=>'e',
+            'ì'=>'i','í'=>'i','ị'=>'i','ỉ'=>'i','ĩ'=>'i',
+            'ò'=>'o','ó'=>'o','ọ'=>'o','ỏ'=>'o','õ'=>'o','ô'=>'o','ồ'=>'o','ố'=>'o','ộ'=>'o','ổ'=>'o','ỗ'=>'o',
+            'ơ'=>'o','ờ'=>'o','ớ'=>'o','ợ'=>'o','ở'=>'o','ỡ'=>'o',
+            'ù'=>'u','ú'=>'u','ụ'=>'u','ủ'=>'u','ũ'=>'u','ư'=>'u','ừ'=>'u','ứ'=>'u','ự'=>'u','ử'=>'u','ữ'=>'u',
+            'ỳ'=>'y','ý'=>'y','ỵ'=>'y','ỷ'=>'y','ỹ'=>'y',
+            'đ'=>'d',
+        ];
+        $value = mb_strtolower(trim($value), 'UTF-8');
+        if (class_exists('Normalizer')) {
+            $value = Normalizer::normalize($value, Normalizer::FORM_C) ?: $value;
+        }
+        $value = strtr($value, $map);
+        $value = preg_replace('/[^a-z0-9 ]+/', ' ', $value) ?? '';
+        return trim(preg_replace('/\s+/', ' ', $value) ?? '');
+    }
+
+    /** Gợi ý tối đa 7 sản phẩm khi nhập từ khóa; chỉ lấy hàng đang hiển thị. */
+    public function suggestions(string $query): array
+    {
+        $normalized = self::normalizeSearch(mb_substr($query, 0, 100));
+        if (strlen($normalized) < 2) return [];
+        $escaped = addcslashes($normalized, '\\%_');
+        $sql = "SELECT p.name, p.slug FROM products p
+                JOIN product_categories c ON c.id = p.category_id
+                WHERE p.is_active = 1 AND c.is_active = 1
+                  AND p.search_text LIKE :term ESCAPE '\\\\'
+                ORDER BY CASE WHEN p.search_text LIKE :prefix ESCAPE '\\\\' THEN 0 ELSE 1 END,
+                         p.name ASC LIMIT 7";
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute(['term' => '%' . $escaped . '%', 'prefix' => $escaped . '%']);
+        return $stmt->fetchAll();
+    }
+
     /** Giá thấp nhất của biến thể đang kích hoạt; chưa phải dữ liệu tồn kho của TV5. */
     private function priceSql(): string
     {
@@ -52,10 +92,18 @@ class ProductCatalog
         }
         $query = trim((string)($filters['q'] ?? ''));
         if ($query !== '') {
-            $escaped = addcslashes(mb_substr($query, 0, 100), '\\%_');
-            $where[] = "(p.search_text LIKE :search_term ESCAPE '\\\\' OR p.name LIKE :name_term ESCAPE '\\\\')";
-            $params['search_term'] = '%' . $escaped . '%';
-            $params['name_term'] = '%' . $escaped . '%';
+            $qSub = mb_substr($query, 0, 100);
+            $nameEsc = addcslashes($qSub, '\\%_');
+            $norm = self::normalizeSearch($qSub);
+            if ($norm !== '') {
+                $normEsc = addcslashes($norm, '\\%_');
+                $where[] = "(p.search_text LIKE :search_term ESCAPE '\\\\' OR p.name LIKE :name_term ESCAPE '\\\\')";
+                $params['search_term'] = '%' . $normEsc . '%';
+                $params['name_term'] = '%' . $nameEsc . '%';
+            } else {
+                $where[] = "p.name LIKE :name_term ESCAPE '\\\\'";
+                $params['name_term'] = '%' . $nameEsc . '%';
+            }
         }
         $size = trim((string)($filters['size'] ?? ''));
         if ($size !== '') {

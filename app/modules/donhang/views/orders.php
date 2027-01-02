@@ -16,7 +16,7 @@ $label = fn($s) => e(DonHang::LABEL[$s] ?? $s); ?>
   <p class="font-semibold"><?= format_money($o['total_amount']) ?></p>
   <?php if ($mode === 'staff'): ?><p class="text-sm"><?= e($o['recipient_name'] . ' · ' . $o['recipient_phone'] . ' · ' . $o['shipping_address']) ?></p>
     <?php if ($o['failed_reason']): ?><p class="text-sm text-amber-700">Lý do giao thất bại: <?= e($o['failed_reason']) ?></p><?php endif ?>
-    <div class="flex flex-wrap gap-2 mt-2"><?php foreach (DonHang::NEXT[$o['order_status']] ?? [] as $to): ?>
+    <div class="flex flex-wrap gap-2 mt-2"><?php if (!in_array($o['order_status'], ['pending', 'cancelled'], true)): ?><a class="<?= $btn ?>" target="_blank" href="<?= e(url('/quan-ly/don-hang/in') . '?id=' . (int) $o['id']) ?>">In phiếu</a><?php endif ?><?php foreach (DonHang::NEXT[$o['order_status']] ?? [] as $to): ?>
       <form method="post" action="<?= e(url('/quan-ly/don-hang')) ?>" class="flex gap-2"><?= csrf_field() ?><input type="hidden" name="id" value="<?= (int) $o['id'] ?>">
       <?php if ($to === 'delivery_failed'): ?><input class="<?= $input ?>" name="reason" placeholder="Lý do" required><?php endif ?>
       <button class="<?= $btn ?>" name="to" value="<?= e($to) ?>">→ <?= $label($to) ?></button></form><?php endforeach ?></div>

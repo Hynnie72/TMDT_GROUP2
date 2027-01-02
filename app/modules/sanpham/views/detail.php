@@ -12,6 +12,13 @@ $toPhotoUrl = static function (?string $path): string {
 $photoPaths = array_values(array_filter(array_merge([$product['primary_image'] ?? ''], $images), fn($p) => trim((string)$p) !== ''));
 $photoPaths = array_values(array_unique($photoPaths));
 $first = $variants[0] ?? null;
+$selectedVariant = $first;
+foreach ($variants as $candidate) {
+    if ($candidate['available'] !== 0) {
+        $selectedVariant = $candidate;
+        break;
+    }
+}
 $stockLabel = static fn($v) => $v['available'] === null ? 'Chưa cập nhật kho' : ($v['available'] > 0 ? 'Còn ' . $v['available'] . ' sản phẩm' : 'Hết hàng');
 ?>
 <section class="max-w-6xl mx-auto px-4 sm:px-6 py-8">
@@ -43,8 +50,8 @@ $stockLabel = static fn($v) => $v['available'] === null ? 'Chưa cập nhật kh
       <?php else: ?>
         <div class="mt-6 rounded-2xl bg-orange-50 border border-orange-100 p-4">
           <div class="text-sm text-stone-600">Giá bán theo cỡ</div>
-          <div id="tv2-price" class="text-3xl font-extrabold text-orange-600 mt-1"><?= e(format_money($first['selling_price'])) ?></div>
-          <div id="tv2-stock" class="text-sm mt-2 font-medium text-stone-700"><?= e($stockLabel($first)) ?></div>
+          <div id="tv2-price" class="text-3xl font-extrabold text-orange-600 mt-1"><?= e(format_money($selectedVariant['selling_price'])) ?></div>
+          <div id="tv2-stock" class="text-sm mt-2 font-medium text-stone-700"><?= e($stockLabel($selectedVariant)) ?></div>
         </div>
         <form method="post" action="<?= e(url('/gio-hang/them')) ?>" class="mt-5 space-y-4">
           <?= csrf_field() ?>
@@ -52,7 +59,7 @@ $stockLabel = static fn($v) => $v['available'] === null ? 'Chưa cập nhật kh
             <label for="tv2-variant" class="block font-semibold mb-2">Chọn cỡ / trọng lượng</label>
             <select id="tv2-variant" name="variant_id" required class="w-full border border-orange-200 bg-white rounded-xl p-3">
               <?php foreach ($variants as $v): ?>
-                <option value="<?= (int)$v['id'] ?>" <?= $v['available'] === 0 ? 'disabled' : '' ?>>
+                <option value="<?= (int)$v['id'] ?>" <?= $v['available'] === 0 ? 'disabled' : '' ?> <?= (int)$selectedVariant['id'] === (int)$v['id'] ? 'selected' : '' ?>>
                   <?= e($v['variant_name'] . ($v['size_label'] && !str_contains($v['variant_name'], $v['size_label']) ? ' · ' . $v['size_label'] : '')) ?>
                   <?= $v['available'] === 0 ? '(Hết hàng)' : '' ?>
                 </option>

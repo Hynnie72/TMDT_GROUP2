@@ -2,6 +2,7 @@
 $router->get('/goi-dinh-ky', [SubscriptionController::class, 'index']);
 $router->post('/goi-dinh-ky', [SubscriptionController::class, 'store']);
 $router->post('/goi-dinh-ky/{id}/settings', [SubscriptionController::class, 'update']);
+$router->post('/goi-dinh-ky/{id}/skip', [SubscriptionController::class, 'skipNextCycle']);
 
 $router->get('/diem-thuong', [PointsController::class, 'index']);
 $router->get('/admin/diem-thuong', [PointsController::class, 'admin']);

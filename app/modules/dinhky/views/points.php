@@ -21,17 +21,17 @@
       <input type="hidden" name="idempotency_key" value="<?= e($adjustmentKey) ?>">
       <div class="grid sm:grid-cols-3 gap-3">
         <label class="text-sm font-semibold">Tài khoản
-          <select name="user_id" required class="mt-1 w-full rounded-xl border-stone-300">
+          <select name="user_id" required class="mt-1 w-full rounded-xl border border-stone-300 bg-white px-3 py-2">
             <?php foreach ($users as $user): ?>
               <option value="<?= (int) $user['id'] ?>"><?= e($user['full_name'] . ' · ' . ($user['email'] ?? ('#' . $user['id']))) ?></option>
             <?php endforeach ?>
           </select>
         </label>
         <label class="text-sm font-semibold">Điểm thay đổi (+/-)
-          <input type="number" name="points_delta" required step="1" class="mt-1 w-full rounded-xl border-stone-300">
+          <input type="number" name="points_delta" required step="1" class="mt-1 w-full rounded-xl border border-stone-300 bg-white px-3 py-2">
         </label>
         <label class="text-sm font-semibold">Lý do
-          <input type="text" name="reason" maxlength="255" required class="mt-1 w-full rounded-xl border-stone-300">
+          <input type="text" name="reason" maxlength="255" required class="mt-1 w-full rounded-xl border border-stone-300 bg-white px-3 py-2">
         </label>
       </div>
       <button class="px-5 py-2.5 rounded-full bg-paw-orange text-white font-semibold">Ghi nhận điều chỉnh</button>

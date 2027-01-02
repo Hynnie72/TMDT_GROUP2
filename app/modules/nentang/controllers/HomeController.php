@@ -20,6 +20,14 @@ class HomeController extends Controller
                 ['label' => 'Trang chủ', 'url' => '/'],
                 ['label' => 'Mẫu giao diện'],
             ],
+            'section_nav' => [
+                ['id' => 'bang-mau', 'label' => 'Bảng màu & Chữ'],
+                ['id' => 'nut-bam', 'label' => 'Nút bấm'],
+                ['id' => 'nhan-trang-thai', 'label' => 'Nhãn & Bộ lọc'],
+                ['id' => 'form-mau', 'label' => 'Form mẫu'],
+                ['id' => 'luoi-san-pham', 'label' => 'Lưới sản phẩm'],
+                ['id' => 'skeleton', 'label' => 'Khung chờ & Trống'],
+            ],
         ]);
     }
 

@@ -20,6 +20,7 @@ class Controller
         $meta_description = $__data['meta_description'] ?? config('store.tagline', '');
         $og_image = $__data['og_image'] ?? '';
         $breadcrumbs = $__data['breadcrumbs'] ?? [];
+        $section_nav = $__data['section_nav'] ?? [];
         $head_extra = $__data['head_extra'] ?? '';
         $scripts_extra = $__data['scripts_extra'] ?? '';
 

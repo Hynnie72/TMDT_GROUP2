@@ -24,6 +24,14 @@ class DonHangController extends Controller
         $this->orders('staff', (new DonHang())->list($where, $p), 'layout_admin');
     }
     public function status(): void { $this->staff(); $this->run(fn() => (new DonHang())->changeStatus((int) $_POST['id'], (string) $_POST['to'], (string) ($_POST['reason'] ?? '')), 'Đã cập nhật đơn.', '/quan-ly/don-hang'); }
+    public function slip(): void {
+        $this->staff();
+        $o = (new DonHang())->list('o.id=?', [(int) ($_GET['id'] ?? 0)])[0] ?? null;
+        if (!$o || in_array($o['order_status'], ['pending', 'cancelled'], true)) {
+            flash('error', 'Chỉ in được phiếu cho đơn đã xác nhận.'); $this->redirect('/quan-ly/don-hang');
+        }
+        $this->view('donhang/slip', ['o' => $o], '');
+    }
     public function history(): void { $this->orders('mine', (new DonHang())->list('o.user_id=?', [$this->customer()])); }
     public function lookup(): void {
         $found = [];

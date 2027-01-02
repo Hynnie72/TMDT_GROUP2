@@ -9,6 +9,13 @@ class CatalogController extends Controller
             'meta_description' => 'Khám phá phụ kiện, đồ dùng chăm sóc chó mèo, chọn đúng cỡ và giao hàng nội thành TP.HCM.',
             'categories' => $catalog->categories(),
             'featured' => $catalog->listing([], 1, 8)['products'],
+            'section_nav' => [
+                ['id' => 'dau-trang', 'label' => 'Trang chủ'],
+                ['id' => 'nhom-hang', 'label' => 'Nhóm hàng'],
+                ['id' => 'san-pham-moi', 'label' => 'Sản phẩm mới'],
+                ['id' => 'cam-ket', 'label' => 'Cam kết PawHome'],
+                ['id' => 'chan-trang', 'label' => 'Liên hệ & Chân trang'],
+            ],
         ]);
     }
 
@@ -72,5 +79,14 @@ class CatalogController extends Controller
             'variants' => $variants,
             'images' => $catalog->imagesForProduct((int)$product['id']),
         ]);
+    }
+
+    /** Gợi ý tìm kiếm cho header và bộ lọc danh mục. */
+    public function suggest(): void
+    {
+        $query = trim((string)($_GET['q'] ?? ''));
+        if (mb_strlen($query) > 100) $query = mb_substr($query, 0, 100);
+        $items = (new ProductCatalog())->suggestions($query);
+        $this->json(['items' => $items]);
     }
 }

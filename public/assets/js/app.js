@@ -84,3 +84,76 @@ window.pawFetch = async function (url, options = {}) {
   }
   return data;
 };
+
+// Thanh điều hướng nổi "ĐI TỚI MỤC" (Scroll Spy + Hover/Tap + Hash URL mượt)
+window.pawSectionNav = function (items) {
+  return {
+    items: Array.isArray(items) ? items : [],
+    activeId: (Array.isArray(items) && items[0]) ? items[0].id : '',
+    hoverOpen: false,
+    pinnedOpen: false,
+    get isOpen() {
+      return this.hoverOpen || this.pinnedOpen;
+    },
+    init() {
+      if (!this.items.length) return;
+      const hash = window.location.hash ? window.location.hash.slice(1) : '';
+      if (hash && this.items.some((it) => it.id === hash)) {
+        this.activeId = hash;
+      }
+
+      const updateActive = () => {
+        const nearBottom = (window.innerHeight + window.scrollY) >= (document.documentElement.scrollHeight - 80);
+        if (nearBottom) {
+          this.activeId = this.items[this.items.length - 1].id;
+          return;
+        }
+        const offset = 150;
+        let current = this.items[0].id;
+        for (const it of this.items) {
+          const el = document.getElementById(it.id);
+          if (!el) continue;
+          const top = el.getBoundingClientRect().top;
+          if (top <= offset) {
+            current = it.id;
+          }
+        }
+        this.activeId = current;
+      };
+
+      updateActive();
+      let ticking = false;
+      window.addEventListener('scroll', () => {
+        if (ticking) return;
+        ticking = true;
+        window.requestAnimationFrame(() => {
+          updateActive();
+          ticking = false;
+        });
+      }, { passive: true });
+      window.addEventListener('hashchange', () => {
+        const h = window.location.hash ? window.location.hash.slice(1) : '';
+        if (h && this.items.some((it) => it.id === h)) {
+          this.activeId = h;
+        }
+      });
+    },
+    togglePin() {
+      this.pinnedOpen = !this.pinnedOpen;
+    },
+    close() {
+      this.hoverOpen = false;
+      this.pinnedOpen = false;
+    },
+    jumpTo(id) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      this.activeId = id;
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      if (window.history && window.history.replaceState) {
+        window.history.replaceState(null, '', '#' + id);
+      }
+      this.pinnedOpen = false;
+    },
+  };
+};
