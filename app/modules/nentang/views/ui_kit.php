@@ -18,7 +18,7 @@
   </div>
 
   <!-- 1. Bảng màu & Typography -->
-  <div class="space-y-4">
+  <div id="bang-mau" class="scroll-mt-28 space-y-4">
     <h2 class="font-display font-extrabold text-xl">1. Bảng màu &amp; phông chữ</h2>
     <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
       <div class="rounded-2xl bg-white border border-orange-100 p-3">
@@ -51,7 +51,7 @@
 
   <!-- 2. Nút bấm & Nhãn (Badges) -->
   <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-    <div class="rounded-3xl bg-white border border-orange-100 p-6 shadow-sm space-y-4">
+    <div id="nut-bam" class="scroll-mt-28 rounded-3xl bg-white border border-orange-100 p-6 shadow-sm space-y-4">
       <h2 class="font-display font-extrabold text-xl">2. Nút bấm mẫu</h2>
       <div class="flex flex-wrap items-center gap-3">
         <button type="button" class="px-6 py-2.5 rounded-full bg-paw-orange hover:bg-paw-orange-dark text-white text-sm font-semibold shadow-sm transition">
@@ -85,7 +85,7 @@
       </div>
     </div>
 
-    <div class="rounded-3xl bg-white border border-orange-100 p-6 shadow-sm space-y-4">
+    <div id="nhan-trang-thai" class="scroll-mt-28 rounded-3xl bg-white border border-orange-100 p-6 shadow-sm space-y-4">
       <h2 class="font-display font-extrabold text-xl">3. Nhãn trạng thái &amp; thẻ bộ lọc</h2>
       <div class="flex flex-wrap gap-2">
         <span class="px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 text-xs font-semibold">Còn hàng</span>
@@ -114,7 +114,7 @@
   </div>
 
   <!-- 3. Form mẫu -->
-  <div class="rounded-3xl bg-white border border-orange-100 p-6 sm:p-8 shadow-sm">
+  <div id="form-mau" class="scroll-mt-28 rounded-3xl bg-white border border-orange-100 p-6 sm:p-8 shadow-sm">
     <h2 class="font-display font-extrabold text-xl mb-1">4. Form mẫu (có CSRF &amp; trạng thái lỗi)</h2>
     <p class="text-xs text-paw-muted mb-5">Mọi form POST đều chèn <code>&lt;?= csrf_field() ?&gt;</code> và nút bấm đủ lớn để dễ chạm trên điện thoại.</p>
 
@@ -188,7 +188,7 @@
   </div>
 
   <!-- 4. Lưới thẻ sản phẩm mẫu: 2 cột mobile, 3 cột tablet, 4 cột laptop -->
-  <div class="space-y-4">
+  <div id="luoi-san-pham" class="scroll-mt-28 space-y-4">
     <div class="flex items-end justify-between gap-3">
       <div>
         <h2 class="font-display font-extrabold text-xl">5. Lưới thẻ sản phẩm mẫu (2 / 3 / 4 cột)</h2>
@@ -245,7 +245,7 @@
   </div>
 
   <!-- 5. Skeleton loading & Trạng thái trống -->
-  <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+  <div id="skeleton" class="scroll-mt-28 grid grid-cols-1 md:grid-cols-2 gap-6">
     <div class="rounded-3xl bg-white border border-orange-100 p-6 shadow-sm space-y-4">
       <h2 class="font-display font-extrabold text-xl">6. Khung chờ mờ (Skeleton loading)</h2>
       <div class="grid grid-cols-2 gap-3">

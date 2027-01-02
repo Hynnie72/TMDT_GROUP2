@@ -297,7 +297,7 @@ $searchQuery = $_GET['q'] ?? '';
   </main>
 
   <!-- Chân trang (Footer) -->
-  <footer class="mt-16 bg-white border-t border-orange-100 paw-pattern">
+  <footer id="chan-trang" class="scroll-mt-28 mt-16 bg-white border-t border-orange-100 paw-pattern">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 py-12">
       <!-- Dải cam kết tin cậy -->
       <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-10">
@@ -427,6 +427,80 @@ $searchQuery = $_GET['q'] ?? '';
     </div>
   </footer>
 
+  <!-- Thanh điều hướng nổi "ĐI TỚI MỤC" (chỉ hiện khi trang truyền $section_nav; ẩn trên điện thoại để không che nút mua) -->
+  <?php if (!empty($section_nav) && is_array($section_nav)): ?>
+    <?php
+    $navItemsJson = json_encode(array_values($section_nav), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE);
+    ?>
+    <aside
+      x-data='pawSectionNav(<?= $navItemsJson ?>)'
+      @mouseenter="hoverOpen = true"
+      @mouseleave="hoverOpen = false"
+      @click.outside="pinnedOpen = false"
+      @keydown.escape.window="close()"
+      aria-label="Đi tới mục trên trang"
+      class="hidden md:flex fixed right-0 top-1/2 -translate-y-1/2 z-40 items-center"
+    >
+      <!-- Bảng menu trượt sang trái khi hover (máy tính) hoặc bấm (tablet) -->
+      <nav
+        x-show="isOpen"
+        x-cloak
+        x-transition:enter="transition ease-out duration-200"
+        x-transition:enter-start="opacity-0 translate-x-3 scale-95"
+        x-transition:enter-end="opacity-100 translate-x-0 scale-100"
+        x-transition:leave="transition ease-in duration-150"
+        x-transition:leave-start="opacity-100 translate-x-0 scale-100"
+        x-transition:leave-end="opacity-0 translate-x-3 scale-95"
+        class="mr-2 w-56 rounded-2xl bg-white/95 backdrop-blur border border-orange-100 shadow-xl p-2.5"
+      >
+        <div class="px-2.5 pt-1 pb-2 mb-1 border-b border-orange-50 flex items-center justify-between">
+          <span class="text-[11px] font-bold uppercase tracking-wider text-paw-muted">Đi tới mục</span>
+          <button
+            type="button"
+            x-show="pinnedOpen"
+            @click="close()"
+            aria-label="Thu gọn"
+            class="text-stone-400 hover:text-paw-orange text-sm leading-none px-1"
+          >×</button>
+        </div>
+        <ul class="space-y-0.5 max-h-[65vh] overflow-y-auto no-scrollbar">
+          <?php foreach ($section_nav as $navItem): ?>
+            <?php $navId = (string) ($navItem['id'] ?? ''); $navLabel = (string) ($navItem['label'] ?? ''); ?>
+            <?php if ($navId === '' || $navLabel === '') continue; ?>
+            <li>
+              <a
+                href="#<?= e($navId) ?>"
+                @click.prevent="jumpTo('<?= e($navId) ?>')"
+                :class="activeId === '<?= e($navId) ?>'
+                  ? 'bg-paw-orange-soft text-paw-orange font-semibold'
+                  : 'text-paw-muted hover:bg-paw-cream hover:text-paw-ink'"
+                class="flex items-center gap-2 px-2.5 py-2 rounded-xl text-[13px] leading-snug transition"
+              >
+                <span
+                  :class="activeId === '<?= e($navId) ?>' ? 'bg-paw-orange scale-110' : 'bg-stone-300'"
+                  class="w-1.5 h-1.5 rounded-full shrink-0 transition"
+                ></span>
+                <span class="truncate"><?= e($navLabel) ?></span>
+              </a>
+            </li>
+          <?php endforeach ?>
+        </ul>
+      </nav>
+
+      <!-- Dải tab dọc mảnh màu cam bám sát mép phải (trạng thái thu gọn mặc định) -->
+      <button
+        type="button"
+        @click="togglePin()"
+        :aria-expanded="isOpen ? 'true' : 'false'"
+        aria-label="Mở menu đi tới mục"
+        title="Đi tới mục"
+        class="group w-3 hover:w-4 focus:w-4 h-28 rounded-l-full bg-paw-orange hover:bg-paw-orange-dark text-white shadow-md flex items-center justify-center transition-all duration-200 cursor-pointer focus:outline-none focus:ring-2 focus:ring-paw-orange/40"
+      >
+        <span class="w-0.5 h-10 rounded-full bg-white/75 group-hover:bg-white transition"></span>
+      </button>
+    </aside>
+  <?php endif ?>
+
   <!-- Nút nổi Messenger & Lên đầu trang (tự né thanh menu đáy trên mobile) -->
   <div class="fixed right-4 z-30 flex flex-col items-end gap-2.5 <?= $hideBottomNav ? 'bottom-24 md:bottom-6' : 'bottom-20 md:bottom-6' ?>">
     <button
@@ -490,6 +564,7 @@ $searchQuery = $_GET['q'] ?? '';
   <?php endif ?>
 
   <script src="<?= e(asset('js/app.js')) ?>"></script>
+  <script defer src="<?= e(asset('js/tv2-search.js')) ?>" data-suggest-url="<?= e(url('/goi-y-tim-kiem')) ?>"></script>
   <?php if (!empty($flashes)): ?>
     <script>
       document.addEventListener('DOMContentLoaded', () => {

@@ -6,8 +6,8 @@
   <td class="p-3"><?= e($u['full_name']) ?><br><span class="text-stone-500"><?= e($u['email']) ?> <?= e($u['phone']) ?></span></td>
   <td class="p-3"><form method="post" action="<?= url('/admin/nguoi-dung/' . (int) $u['id']) ?>" class="flex gap-2"><?= csrf_field() ?>
     <?php if ($u['status'] === 'deleted'): ?>Đã xóa<?php else: ?>
-    <select name="role"><?php foreach (['customer' => 'Khách', 'staff' => 'Nhân viên', 'admin' => 'Admin'] as $k => $v): ?><option value="<?= $k ?>" <?= $u['role'] === $k ? 'selected' : '' ?>><?= $v ?></option><?php endforeach ?></select>
-    <select name="status"><option value="active">Hoạt động</option><option value="locked" <?= $u['status'] === 'locked' ? 'selected' : '' ?>>Khóa</option></select>
+    <select name="role" class="rounded-xl border border-orange-200 bg-white px-3 py-1.5 text-sm"><?php foreach (['customer' => 'Khách', 'staff' => 'Nhân viên', 'admin' => 'Admin'] as $k => $v): ?><option value="<?= $k ?>" <?= $u['role'] === $k ? 'selected' : '' ?>><?= $v ?></option><?php endforeach ?></select>
+    <select name="status" class="rounded-xl border border-orange-200 bg-white px-3 py-1.5 text-sm"><option value="active">Hoạt động</option><option value="locked" <?= $u['status'] === 'locked' ? 'selected' : '' ?>>Khóa</option></select>
     <button class="text-paw-orange font-semibold">Lưu</button><?php endif ?>
   </form></td>
 </tr>

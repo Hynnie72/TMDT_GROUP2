@@ -2,7 +2,7 @@
 class ReferralModel
 {
     private PDO $db;
-    private const REWARD_POINTS = 100;
+    private const REWARD_POINTS = 300;
 
     public function __construct()
     {

@@ -8,20 +8,20 @@
     <?= csrf_field() ?>
     <div class="grid sm:grid-cols-2 gap-4">
       <label class="text-sm font-semibold">Họ tên
-        <input name="name" maxlength="150" required value="<?= e(old('name', $profile['full_name'] ?? '')) ?>" class="mt-1 w-full rounded-xl border-stone-300">
+        <input name="name" maxlength="150" required value="<?= e(old('name', $profile['full_name'] ?? '')) ?>" class="mt-1 w-full rounded-xl border border-stone-300 bg-white px-3 py-2">
       </label>
       <label class="text-sm font-semibold">Email
-        <input type="email" name="email" maxlength="254" value="<?= e(old('email', $profile['email'] ?? '')) ?>" class="mt-1 w-full rounded-xl border-stone-300">
+        <input type="email" name="email" maxlength="254" value="<?= e(old('email', $profile['email'] ?? '')) ?>" class="mt-1 w-full rounded-xl border border-stone-300 bg-white px-3 py-2">
       </label>
       <label class="text-sm font-semibold">Số điện thoại
-        <input name="phone" maxlength="30" value="<?= e(old('phone', $profile['phone'] ?? '')) ?>" class="mt-1 w-full rounded-xl border-stone-300">
+        <input name="phone" maxlength="30" value="<?= e(old('phone', $profile['phone'] ?? '')) ?>" class="mt-1 w-full rounded-xl border border-stone-300 bg-white px-3 py-2">
       </label>
       <label class="text-sm font-semibold">Chủ đề
-        <input name="subject" maxlength="200" required value="<?= e(old('subject')) ?>" class="mt-1 w-full rounded-xl border-stone-300">
+        <input name="subject" maxlength="200" required value="<?= e(old('subject')) ?>" class="mt-1 w-full rounded-xl border border-stone-300 bg-white px-3 py-2">
       </label>
     </div>
     <label class="block text-sm font-semibold">Nội dung
-      <textarea name="message" rows="6" maxlength="10000" required class="mt-1 w-full rounded-xl border-stone-300"><?= e(old('message')) ?></textarea>
+      <textarea name="message" rows="6" maxlength="10000" required class="mt-1 w-full rounded-xl border border-stone-300 bg-white px-3 py-2"><?= e(old('message')) ?></textarea>
     </label>
     <button class="rounded-full bg-paw-orange px-6 py-3 font-semibold text-white hover:bg-paw-orange-dark">Gửi liên hệ</button>
   </form>

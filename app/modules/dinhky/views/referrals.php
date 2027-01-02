@@ -21,10 +21,10 @@
     <h2 class="font-bold text-lg">Bạn có mã giới thiệu?</h2>
     <div class="grid sm:grid-cols-2 gap-3">
       <label class="text-sm font-semibold">Mã giới thiệu
-        <input type="text" name="code" maxlength="32" required autocomplete="off" class="mt-1 w-full rounded-xl border-stone-300 uppercase">
+        <input type="text" name="code" maxlength="32" required autocomplete="off" class="mt-1 w-full rounded-xl border border-stone-300 bg-white px-3 py-2 uppercase">
       </label>
       <label class="text-sm font-semibold">Địa chỉ nhận hàng
-        <select name="address_id" required class="mt-1 w-full rounded-xl border-stone-300">
+        <select name="address_id" required class="mt-1 w-full rounded-xl border border-stone-300 bg-white px-3 py-2">
           <?php foreach ($addresses as $address): ?>
             <option value="<?= (int) $address['id'] ?>"><?= e($address['street_address'] . ', ' . $address['ward']) ?></option>
           <?php endforeach ?>
